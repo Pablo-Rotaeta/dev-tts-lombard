@@ -1,15 +1,6 @@
-# SBTal GitHub base template 
+# SBTal repo: dev-tts-lombard
 
-Parent template for SBTal repos.
+This is the development repo for Språkbanken Tal's Digital Futures project on diarisation.
 
-This template holds:
-
-- SBTal GitHub issue descriptions
-- Skeleton AsciiDoc docs for SBTal repos
-- A dockerfile directory with a standard Dockerfile for 
-  AsciiDoc processing in SBTal
-
-Use
-- for repos that does not have a more specific template associated with them
-- for other templates
+The repo will undergo refactoring and be move to one or more final repos when the project concludes.
 
