@@ -1,0 +1,76 @@
+= Overview: Human parity in TTS literature
+include::./attributes/config.adoc[]
+:author_1:         Jens Edlund
+:email_1:          edlund@speech.kth.se
+:firstname_1:      Jens
+:lastname_1:       Edlund
+:authorinitials_1: JE
+:revnumber:        {repoversion}
+:revdate:          2025-06-24
+:revremark:        First draft
+:description: Short summary of typical uses of "human parity" and similar expressions in current TTS literature
+:keywords: terminology, literature overview
+include::./attributes/config.adoc[]
+
+
+[.lead]
+This document gathers examples of articles that use
+the term "human parity" or similar expressions in
+the context of text-to-speech (TTS) systems.
+It provides a quick overview of the usage of
+these term to clarify their current meaning in
+a TTS context.
+
+== Vocabulary
+
+human parity::
+A TTS system that is claimed to be indistinguishable from
+a human voice by a majority of listeners.
+This term is often used in the context of subjective evaluations where
+listeners are asked to judge whether they can tell
+the difference between synthetic and human speech.
+#TODO: This is made up text - swap for something supported by evidence!#
+
+## Examples
+
+
+citenp:[ZoteroID1]::
++
+====
+[horizontal]
+Terms:::
+List terms here.
+
+Evalutation:::
+Describe eval here
+
+Metric:::
+State what was actually measured here
+
+Comments:::
+Comment here
+====
+citenp:[ZoteroID2]::
++
+====
+[horizontal]
+Terms:::
+List terms here.
+
+Evalutation:::
+Describe eval here
+
+Metric:::
+State what was actually measured here
+
+Comments:::
+Comment here
+====
+
+### Title 2
+
+== References
+
+bibliography::[]
+
+
