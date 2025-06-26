@@ -50,10 +50,16 @@ but for now we just list it here.#
 
 ## Specific resources
 
-citenp:[ZoteroID1]::
-Short report here
+citenp:[32BitFloatEverything2022]::
+#COMMENT: I added this commercial post to the Zotero collection as an example. 
+It will not show up using the `asciidoctor.js` renderer 
+(that is in cluded in e.g. previews in `VS Code` and as 
+a browser plugi), but will show up properly when
+rendered using `asciidoctor-pdf` or `asciidoctor`with
+the `-a bibliography` option. 
+I'll show how that is done later.)#
 +
-Use `+` to continue the paragraph within a description list item.
+#COMMENT: Use `+` to continue the paragraph within a description list item.#
 
 citenp:[ZoteroID2]::
 Short report here
