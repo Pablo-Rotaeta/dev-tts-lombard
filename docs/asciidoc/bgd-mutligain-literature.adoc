@@ -1,0 +1,72 @@
+= Background: Murlti-gain recordings and 32-bit float audio
+include::./attributes/config.adoc[]
+:author_1:         Jens Edlund
+:email_1:          edlund@speech.kth.se
+:firstname_1:      Jens
+:lastname_1:       Edlund
+:authorinitials_1: JE
+:revnumber:        {repoversion}
+:revdate:          2025-06-26
+:revremark:        First draft
+:description: Summary of the relevant literature on multi-gain recordings and 32-bit float audio
+:keywords: literature review
+
+
+[.lead]
+This document gathers articles on 
+multi-gain recordings and 32-bit float audio.
+Its purpose is to capture what the curent state of the art is, 
+what the interesting Q/A:s are, 
+what seems clear and unquestionable and 
+what is contended, to lead into an understanding of
+the design (and other) decisions that should underpin
+a multi-gain recording system.
+
+
+.Vocabulary
+[%collapsible%open]
+====
+[horizontal]
+gain bracketing::
+This is a term created within this project, as an analogy to
+`exposure bracketing` in photography.
+We will see if it is useful or if we should deprecate the term.
+multi-gain recording::
+Describes the actual process of recording 
+a sound source at multiple gain levels to ensure that 
+the full dynamic range of the source is captured.
+The term is not widely used in the literature, but 
+serves a clear and specific purpose in this context.
+32-bit float audio:: 
+...
+
+#TODO: vocabs are placed in a separate file later on and pulled in, 
+but for now we just list it here.#
+====
+
+## Summary of trends and findings
+
+
+
+## Specific resources
+
+citenp:[32BitFloatEverything2022]::
+#COMMENT: I added this commercial post to the Zotero collection as an example. 
+It will not show up using the `asciidoctor.js` renderer 
+(that is in cluded in e.g. previews in `VS Code` and as 
+a browser plugi), but will show up properly when
+rendered using `asciidoctor-pdf` or `asciidoctor`with
+the `-a bibliography` option. 
+I'll show how that is done later.)#
++
+#COMMENT: Use `+` to continue the paragraph within a description list item.#
+
+citenp:[ZoteroID2]::
+Short report here
+
+
+== References
+
+bibliography::[]
+
+
