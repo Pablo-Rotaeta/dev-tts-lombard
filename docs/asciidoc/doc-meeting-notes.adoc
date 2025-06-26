@@ -12,12 +12,64 @@ include::./attributes/config.adoc[]
 
 
 [.lead]
-This document is a working document and not part of 
+This document is a working document and not part of
 the official project documentation.
 It holds more or less structured notes from meetings.
 
 
 ## Meeting notes
+
+=== 2025-06-26
+
+Attendees::
+* Jens Edlund
+* Participant 1 (pen)
+
+====
+
+Incrementality::
+Knuth: Incrementality and signal processing > Mathematics bible
++
+* Clipping removal or build up to bigger forms can be done incrementally without losing any material.
+* Noramalization and Incrementality
+* Can this task purely incrementally?
+- Can we get the same results looking at a portion of the data that whe would get by looking at all the data?
+- Is there a need to read everything in memory?
+- Estimation given some properties of the data, in some cases it is possible to guess the right number and in others instead of using a moving window it is possible to come up with an algorithm that procidementaly keeps track of the actuall average of observations.
+- The oscillations of the average might be bigger in the beginning but they should stabilize and become closer to the real value when more values are processed.
+* We could calculate incrementally in our project, for example frame by frame.
+- We could have a recordig in 8 channels and use different gain levels for each channel, in a way that some channels have a very big margin until reaching the clipping point and this headroom is narrower in others.
+- From this is it posible to recreate 32.
+- If data storage and management allows for it, it would be easier to work with one only channel specially for the final user.
+* It is not possible to tell from one single data point if it clips.
+- NB This needs checking!
+- We can make an estimate and for example consider that it would be clipped if the value belongs to the 5% top values.
+- It is probably not possible to detect clipping 100% accurately.
+
+Frame synced data::
+Another requirement is that the multichannel recording must be synced at the frame level.
+This makes the coding easier since we can assume frame x = frame x in any given channel.
+
+Tools:: ascidoc pluggin for VS Code gives an OOK preview.
+
+List of components for the multigain project::
+* hardware requirements for the project: need to document and set up
+* Description of the hardware that can be used (Jens made a collection)
+* Macs and Windows won't allow you to get the pure data from a stereo recording, they will convert the audio to mono and then split it.
+- Same applies to Android and Apple phones.
+* It is possible on a recording device.
+* Relatively cheap alternatives are possible for this.
+* USB audio board/box.  There seems not to be any alternative that does not involve getting specialized hardware.
+* THe code should allow any user to run the code on a file (multichanel) or multiple files (recordings).
+* Software component: the code should be able to detect where to take the data from.
+* Hardware component: we should build ??? we probably won't have time to build it but we should make a description ???
+* Control device: not more than one control device, it would cause problems
+
+* The code should be able to identify channels. Each channel is a vector with information about the frames in it.
+
+* For the next meeting: sketch components, starting point for the configuration and the commands to run
+====
+
 
 === 2025-06-25
 
@@ -25,7 +77,96 @@ Attendees::
 * Jens Edlund
 * Participant 1 (pen)
 
-Item 1::
-Notes on item 1
+====
+Ascidocs:;
+documentation has to be modular. For this we need to add some markers and tags at some point in the documentation (for example list of technical elements)
++
+The text should not assume any knowledge or familiarity when naming and referring entities, if the test is going to be reusable, no pronouns should be used. It has to be understood from no context.
 
+* Share documents with Jens.
+* Language Resources and Evaluation Conference
+====
+
+
+
+=== 2025-06-23
+
+Attendees::
+* Jens Edlund
+* Participant 1 (pen)
+* ...
+
+====
+Organisational points::
+Weekly meeting with Jens:::
+Mondays 09:00 (Subject to change)
+Note:::
+send Jens bank account details for the reimbursement of the expenses (Pablo)
+Next Meeting with Jens::: June 25th at 10:00
+
+Implementation checklist::
+* Kanban board (revised)
+* Documents can be dropped in AsciiDoc
+Details:::
+The documentation should be modular, paragraphs and lists not document specific. For example, a list of hardware should be extractable to other materials.
+Readings:::
+ asciidoctor
+
+* Zotero Library for references)
+* Projects > 2025Internships > TTS
+* When removing -> not to the bin (remove from collection)
+* Add references to the list (part of the job)
+* it is okay to fix the library but not to delete other comments
+* Look at the references, some things might be something useful for Lombard TTS
+* Readings: style instructions 0. Best practices
+
+Signal processing::
+* Possible Project Component
+* Go through the code already developed from coursework 2-3 years ago
+* Involves hardware with 2 inputs, one microphone
+* Analyse structure, functionality, potential issues
+
+Anechoic Chamber Tutorial::
+* For the documentation - include a list of anechoic chambers in Scandinavia as an appendix.
+* Many of them are technical, they should be included and documented (just not in so much detail). Examples: Lund, Luleå, NTNU, Finland.
+
+Work moving forward::
+Project Core:::
+The central objective is the evaluation of TTS in relation to human communicative capacity.
+Key Questions:::
+* What do we need to characterize human capacity?
+* What aspects make something human-like?
+* What metrics are necessary to measure how close a TTS is to human capacity?
+
+Aspects of Interest::
+* Lombard effect (response to environmental changes)
+* Responsiveness to environment (what happens if the lights go off)
+* Contextual Awareness (“knowledge of now” and continuous perception)
+* Prosody (intonation, rhythm, stress, emphasis)
+* Incrementality (need to be aware of itself)
+* Voice quality (naturality vs robotic based on sound quality)
+====
+
+=== 2025-06-17
+
+Attendees::
+* Jens Edlund
+* Participant 1 (pen)
+
+Well before the meeting (let's say by 11 tomorrow),
+share a document with any questions so far.
+
+.Questions so far:
+====
+* What kind of a logbook do we need?
+* What kind of a file?
+* How expansive is the logbook supposed to be? Any decision, whether it be code or architechture, or more general for debugging?
+* Many areas seemed oriented towards js/html, how applicable is the architechture document for our project?
+* Are we expected to do web development?
+* Where do we access the kanban board for our project?
+* Are we expected to code in HTML/ JavaScript?
+* How do we report the hours? (contact mentioned in the document but no specific way to report)
+* Due to the sensitive nature of the data and work material: will we be granted access to the STal server remotely or how should we access and upload data?
+* Is there any security form we need to complete in order to get access to the institutional material? Is there any security procedure by which we need to download some software in our work devices?1.
+====
 
