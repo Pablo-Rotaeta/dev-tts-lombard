@@ -28,23 +28,26 @@ Description/definition
 but for now we just list it here.#
 ====
 
-## Hardawre components
+## Hardware components
 
 * Microphone + audio interface + capture device
 * Test signal generator
-* (Potentially) control hub
+* (Potentially) control hub (low prio, at least for now)
 
 ## Software components
 
 * Multi-gain audio capture software
+- Hardware
+- Software from file
 * Audio processing software
 - Clipping detection
 - Clipping removal
 - 32-bit float conversion
 * Visualisation software
 (likely a web component plugged into pipleine)
-* Hardware suitability checks
+* Hardware suitability checks (low prio)
 * Testing and evaluation software package
+* (Web-based) controller software (JE)
 
 ## Documentation and support components
 
