@@ -1,0 +1,31 @@
+= Meeting notes for short-term {voc-sbtal} project
+include::./attributes/config.adoc[]
+:author_1:         ..
+:email_1:          ..
+:firstname_1:      ..
+:lastname_1:       ..
+:authorinitials_1: ..
+:revnumber:        {repoversion}
+:revdate:          2025-06-25
+:revremark:        Living document
+:description: Reverse date sorted sequence of meeting notes :keywords: workin gdocument, meeting notes
+
+
+[.lead]
+This document is a working document and not part of 
+the official project documentation.
+It holds more or less structured notes from meetings.
+
+
+## Meeting notes
+
+=== 2025-06-25
+
+Attendees::
+* Jens Edlund
+* Participant 1 (pen)
+
+Item 1::
+Notes on item 1
+
+
