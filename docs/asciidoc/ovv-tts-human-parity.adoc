@@ -10,7 +10,6 @@ include::./attributes/config.adoc[]
 :revremark:        First draft
 :description: Short summary of typical uses of "human parity" and similar expressions in current TTS literature
 :keywords: terminology, literature overview
-include::./attributes/config.adoc[]
 
 
 [.lead]
