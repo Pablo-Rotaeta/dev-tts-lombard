@@ -1,0 +1,57 @@
+= Specification: Components in the multi-gain ecology
+include::./attributes/config.adoc[]
+:author_1:         Jens Edlund
+:email_1:          edlund@speech.kth.se
+:firstname_1:      Jens
+:lastname_1:       Edlund
+:authorinitials_1: JE
+:revnumber:        {repoversion}
+:revdate:          2025-06-26
+:revremark:        First draft
+:description: Overview and specification of harward and software components in the multi-gain recording ecology
+:keywords: hardware, software design, components, multi-gain recording
+
+
+[.lead]
+This is currently a live document that will develop to
+a specification.
+
+
+.Vocabulary
+[%collapsible%open]
+====
+[horizontal]
+TERM::
+Description/definition
+
+#TODO: vocabs are placed in a separate file later on and pulled in,
+but for now we just list it here.#
+====
+
+## Hardawre components
+
+* Microphone + audio interface + capture device
+* Test signal generator
+* (Potentially) control hub
+
+## Software components
+
+* Multi-gain audio capture software
+* Audio processing software
+- Clipping detection
+- Clipping removal
+- 32-bit float conversion
+* Visualisation software
+(likely a web component plugged into pipleine)
+* Hardware suitability checks
+* Testing and evaluation software package
+
+## Documentation and support components
+
+
+
+== References
+
+bibliography::[]
+
+
