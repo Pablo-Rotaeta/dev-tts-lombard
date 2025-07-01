@@ -1,3 +1,4 @@
+"""This is a simple sketch"""
 class Mutligain:
 
     def __init__(self):
