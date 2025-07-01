@@ -1,4 +1,4 @@
-"""This is a simple sketch"""
+"""This is a simple skeleton"""
 class Mutligain:
 
     def __init__(self):
