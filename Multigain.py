@@ -34,11 +34,14 @@ class FrameProcessing:
         for frame in frame_gen:
             frame = self.amplify(frame)
             clipped = self.clipping_detection(frame)
-            if clipped:
+            
+            if clipped == True:
                 frame = self.clipping_removal(frame)
-
-    def clipping_detection(self, frame):
-        raise NotImplementedError
+            
+    def clipping_detection(self, frame, bit_depth):
+        upper_bounds = 2 ** (bit_depth - 1)
+        lower_bounds = -upper_bounds
+        return lower_bounds <= frame <= upper_bounds
 
     def clipping_removal(self, frame):
         raise NotImplementedError
@@ -54,6 +57,7 @@ class Test:
   def __init__(self, test, bit_rate):
     self.audio = test
     self.bit_rate = bit_rate
+
 
 #We need audio processing a
     #Amplification
