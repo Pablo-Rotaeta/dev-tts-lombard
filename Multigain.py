@@ -16,7 +16,7 @@ class Multigain:
         raise NotImplementedError
 
 
-#We need audio processing
+#We need audio processing a
     #Amplification
     #Clipping detection
     #Frame windows
