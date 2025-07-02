@@ -1,4 +1,16 @@
-"""This is a possible skeleton"""
+"""This is a possible skeleton for the Software Components
+- Input: x bit depth 
+- Output: 2 options: 
+    1. x (same) bit depth 
+    2. 32 bit float (no clipping)
+    3. chosen bit depth (possible clipping)
+
+Sliding window/ frame:
+    frame = x samples
+    hop = 1 sample (try out several ones to see speed/memory)
+
+    Write in file results about it.
+"""
 
 import numpy as np
 import soundfile as sf
@@ -17,7 +29,7 @@ class AudioProcessing:
         bit_depth = info.subtype_info
         assert self.bit_depth == bit_depth
 
-    def frame_generator(self):
+    def frame_yielder(self):
         total_samples = len(self.audio_data)
         for start in range(0, total_samples, self.frame_size): #step fame size
             end = start + self.frame_size
@@ -25,18 +37,23 @@ class AudioProcessing:
 
 
 class FrameProcessing:
-    def __init__(self, bit_depth):
+    def __init__(self, bit_depth, n_channels=5, n_increase=1):
         self.bit_depth = bit_depth
         self.buffer_size = 100
         self.buffer = [] 
+        self.n_channels = n_channels
+        self.n_increase = n_increase
 
     def process_stream(self, frame_gen):
         for frame in frame_gen:
-            frame = self.amplify(frame)
-            clipped = self.clipping_detection(frame)
-            
-            if clipped == True:
-                frame = self.clipping_removal(frame)
+            boost = 0
+            for channel in self.n_channels:
+                frame = self.amplify(frame)
+                clipped = self.clipping_detection(frame)
+                boost += self.n_increase
+                
+                if clipped == True:
+                    frame = self.clipping_removal(frame)
             
     def clipping_detection(self, frame, bit_depth):
         upper_bounds = 2 ** (bit_depth - 1)
@@ -47,6 +64,7 @@ class FrameProcessing:
         raise NotImplementedError
 
     def amplify(self, frame):
+        #gains and channels- boosted per channel
         raise NotImplementedError
 
     def reconstruct(self, buffered_frames):
