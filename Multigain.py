@@ -30,12 +30,30 @@ class AudioProcessing:
         print(type(bit_depth), type(self.bit_depth))
         assert self.bit_depth == bit_depth, "Given bit depth does not match file bit depth"
 
-    def frame_yielder(self, audio_file):
-        with sf.SoundFile(audio_file) as f:
-            print(f.channels, f.frames)
+    def sample_yielder(self, audio_file):
+        with sf.SoundFile(self.audio_file) as f:
+            channels = f.channels 
 
+            while True:
+                sample = f.read(frames=1)
+                yield sample
 
+    def frame_window(self,frame_size=1024, hop_size=1):
 
+        buffer = deque(maxlen=frame_size)
+
+        #building the buffer
+        for sample in self.sample_yielder(self.audio_data):
+            buffer.extend(sample)
+            if len(buffer) >= frame_size:
+                break
+        print(buffer)
+        yield np.array(buffer)
+
+        for sample in self.sample_yielder(self.audio_data):
+            buffer.extend(sample)
+            print(buffer)
+            yield np.array(buffer)
 
 class FrameProcessing:
     def __init__(self, bit_depth, n_channels=5, n_increase=1):
