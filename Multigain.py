@@ -14,26 +14,27 @@ Sliding window/ frame:
 
 import numpy as np
 import soundfile as sf
+from collections import deque
 
 class AudioProcessing:
-    def __init__(self, audio_file, bit_depth):
+    def __init__(self, audio_file="Adele_train.wav", bit_depth=16):
         self.audio_file = audio_file
-        self.frame_size = 100
+        self.frame_size = 1024
         self.sample_rate = None
         self.audio_data = None
         self.bit_depth = bit_depth
 
     def load_audio(self):
-        self.audio_data, self.sample_rate = sf.read(self.audio_file)
         info = sf.info(self.audio_file)
-        bit_depth = info.subtype_info
-        assert self.bit_depth == bit_depth
+        bit_depth = int(info.subtype_info.split()[1])
+        print(type(bit_depth), type(self.bit_depth))
+        assert self.bit_depth == bit_depth, "Given bit depth does not match file bit depth"
 
-    def frame_yielder(self):
-        total_samples = len(self.audio_data)
-        for start in range(0, total_samples, self.frame_size): #step fame size
-            end = start + self.frame_size
-            yield self.audio_data[start:end]
+    def frame_yielder(self, audio_file):
+        with sf.SoundFile(audio_file) as f:
+            print(f.channels, f.frames)
+
+
 
 
 class FrameProcessing:
@@ -60,7 +61,7 @@ class FrameProcessing:
         lower_bounds = -upper_bounds
         return lower_bounds <= frame <= upper_bounds
 
-    def clipping_removal(self, frame):
+    def clipping_removal(selG, frame):
         raise NotImplementedError
 
     def amplify(self, frame):
