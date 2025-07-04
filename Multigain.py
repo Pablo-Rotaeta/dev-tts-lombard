@@ -89,11 +89,22 @@ class FrameProcessing:
                     #    else:
                     #        frame = self.frame_swap(sample, frame_gen)
 
-    def frame_swap(self, frame):
+    def frame_swap(self, clipped_channel_idx, frame):
         #Will swap the frame of a clipped channel for an unclipped one.
         #If it clips before the last frame it is probably safe to swap
         #all the later channels as well for that particular frame.
-        raise NotImplementedError
+        non_clipped_channels = []
+        for ch_idx in range(frame.shape[0]):
+            if ch_idx != clipped_channel_idx and np.max(np.abs(frame[ch_idx])) <= 1.0:
+                non_clipped_channels.append(ch_idx)
+        
+        highest_idx = max(non_clipped_channels, key=lambda ch: np.max(np.abs(frame[ch])))
+        frame[clipped_channel_idx] = frame[highest_idx]
+        
+        return frame
+
+        
+        
                     
     def decibel_increase(self, n_increase):
         return 10 ** (n_increase / 20)
