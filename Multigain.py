@@ -15,6 +15,7 @@ Sliding window/ frame:
 import numpy as np
 import soundfile as sf
 from collections import deque
+import sys
 
 
 class AudioProcessing:
@@ -31,29 +32,33 @@ class AudioProcessing:
         print(type(bit_depth), type(self.bit_depth))
         assert self.bit_depth == bit_depth, f"Given bit depth:{self.bit_depth}  does not match file bit depth: {bit_depth}"
 
-    def sample_yielder(self, audio_file):
-        with sf.SoundFile(self.audio_file) as f:
-            channels = f.channels 
+    def frame_window(self, audio_file, frame_size=1024, hop_size=1, block_size=4096):
+        with sf.SoundFile(audio_file) as f:
+            num_channels = f.channels
+            buffers = [deque(maxlen=frame_size + block_size) for ch in range(num_channels)]
+            #one buffer per channel
+
             while True:
-                sample = f.read(frames=1)
-                yield sample
+                block = f.read(frames=block_size, always_2d=True)
+                if block.shape[0] == 0:
+                    break
 
-    def frame_window(self,frame_size=1024, hop_size=1):
+                for ch in range(num_channels):
+                    buffers[ch].extend(block[:, ch]) #append new samples to each channel
 
-        buffer = deque(maxlen=frame_size)
+                max_frames = len(buffers[0]) - frame_size + 1
+                if max_frames <= 0:
+                    continue
 
-        #building the buffer
-        for sample in self.sample_yielder(self.audio_data):
-            buffer.extend(sample)
-            if len(buffer) >= frame_size:
-                break
-        print(buffer)
-        yield np.array(buffer)
+                for i in range(0, max_frames, hop_size):
+                    frame=np.stack([np.array(buffers[ch])[i : i +frame_size] for ch in range(num_channels)])
+                    yield frame
 
-        for sample in self.sample_yielder(self.audio_data):
-            buffer.extend(sample)
-            print(buffer)
-            yield np.array(buffer)
+                #keep the overlapping part between blocks
+                for ch in range(num_channels):
+                    buffers[ch] = deque(list(buffers[ch])[-(frame_size - 1):], maxlen=frame_size + block_size)
+    
+    
 
 class FrameProcessing:
     def __init__(self, bit_depth, n_channels=5, n_increase=1):
@@ -83,6 +88,7 @@ class FrameProcessing:
                 boost += self.n_increase
 
     def frame_swap(self, frame):
+        raise NotImplementedError
         
                     
     def decibel_increase(self, n_increase=1):
@@ -115,9 +121,13 @@ if __name__ == '__main__':
 
 
     audiop = AudioProcessing(audio_file)
+    for frame in audiop.frame_window(audio_file):
+        for ch_idx, channel_data in enumerate(frame):
+            print(f"Channel {ch_idx} values:", channel_data)
+
     framep= FrameProcessing(audiop.bit_depth, audio.channels, db)
 
-    for 
+    
 #We need audio processing a
     #Amplification
     #Clipping detection
