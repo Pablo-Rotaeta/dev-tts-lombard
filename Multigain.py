@@ -16,7 +16,7 @@ import numpy as np
 import soundfile as sf
 from collections import deque
 import sys
-
+from time import time
 
 class AudioProcessing:
     def __init__(self, audio_file="Adele_train.wav", bit_depth=16):
@@ -32,7 +32,7 @@ class AudioProcessing:
         bit_depth = int(info.subtype_info.split()[1])
         assert self.bit_depth == bit_depth, f"Given bit depth:{self.bit_depth}  does not match file bit depth: {bit_depth}"
 
-    def frame_window(self, audio_file, frame_size=1024, hop_size=1, block_size=4096):
+    def frame_window(self, audio_file, frame_size=1024, hop_size=100, block_size=4096):
         with sf.SoundFile(audio_file) as f:
             num_channels = f.channels
             buffers = [deque(maxlen=frame_size + block_size) for ch in range(num_channels)]
@@ -66,20 +66,25 @@ class FrameProcessing:
         self.n_channels = n_channels
         self.n_increase = self.decibel_increase(n_increase)
 
-    def process_stream(self, frame_gen):
-        boost = 0
-        for channel in frame_gen: 
+    def process_stream(self, frame):
+        boost = self.n_increase
+        for channel_index, channel in enumerate(frame): 
+             
             if np.max(np.abs(channel)) > 1.0:
                 print("CLIPPING DETECTED")
+                if channel_index == 0:
+                    raise RuntimeError("Audio clipping detected on 0th channel before any gain was applied. Boosting will further distort the audio")
+                else:
+                    new_frame = self.frame_swap(channel_index, frame)
             else:
-                channel *= self.n_increase
+
+                channel *= boost
                 boost += self.n_increase
                     #Checks whether clipping has occured
                     #if self.clipping_detection(sample) == True:
                     #    print("CLIPPING DETECTED")  
                         #Hard crash if the original ungained audio is clipped
                     #    if frame_gen.index(channel) == 0:
-                    #        raise RuntimeError("Audio clipping detected on 0th channel before any gain was applied. Boosting will further distort the audio")
                         #If not channel 0, checks to swap frame.
                     #    else:
                     #        frame = self.frame_swap(sample, frame_gen)
@@ -125,10 +130,13 @@ if __name__ == '__main__':
     audiop = AudioProcessing(audio_file)
 
     framep= FrameProcessing(audiop.bit_depth, audiop.channels, db)
+    time0 = time()
     for frame in audiop.frame_window(audio_file):
 #        for ch_idx, channel_data in enumerate(frame):
 #            print(f"Channel {ch_idx} values:", channel_data)
         framep.process_stream(frame)
+    time1 = time()
+    print(time1 - time0)
 #We need audio processing a
     #Amplification
     #Clipping detection
