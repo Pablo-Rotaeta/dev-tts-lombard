@@ -1,0 +1,212 @@
+= Background: properties of potential audio provider backends
+include::./attributes/config.adoc[]
+:author_1:         Jens Edlund
+:email_1:          edlund@speech.kth.se
+:firstname_1:      Jens
+:lastname_1:       Edlund
+:authorinitials_1: JE
+:revnumber:        {repoversion}
+:revdate:          2025-07-04
+:revremark:        First draft
+:description: Sums uo relevant aspects of the potential audio provider backends for multigain recording processing
+:keywords: audio formats, audio backends, audio provider, audio formats, audio processing
+
+This document provides background for the implementation of
+the `AudioProvider` in the {voc-sbtal} incremental audio processing framework.
+The audio provider is responsible for reading audio data from disk
+(or later, from a stream), and
+feeding it into a frame-based processing buffer with
+tight control over timing, copying, and signal integrity.
+
+== Requirements
+
+The `AudioProvider` must be modular and pluggable, with
+the possibility of supporting multiple decoding backends,
+even though only one method may be implemented in the initial version.
+
+The primary use case is frame-wise processing of
+multigain recordings to remove clipping artefacts.
+This sets strict requirements on data integrity and performance, including:
+
+* Bit-exact preservation of sample values
+(particularly important for clipping detection).
+* Avoiding unnecessary copying, type conversion, or resampling.
+* Support for incremental (streaming-style) access in
+fixed-size frames.
+* Compatibility with asynchronous control flow
+(e.g., MQTT messaging via asyncio).
+* Legal clarity for use in redistributable research code.
+
+== Evaluation criteria
+
+The following criteria are used to evaluate backend options:
+
+[horizontal]
+Bit depth preservation::
+Does the method preserve the original sample format
+(e.g., `int16`, `int24`) without float conversion?
+Copying behaviour::
+Does the method permit zero-copy access to the decoded data (e.g., via `frombuffer`)?
+Format support::
+Which audio formats are natively supported?
+Are external tools or system codecs required?footnote:[
+Note that we will likely block access to
+audio formats with lossy compression in any case.
+We do not want to take responsibility for
+the decompression of lossy formats like MP3 or AAC, as
+they may introduce non-deterministic sample-level behaviour.]
+Licensing implications::
+Can the backend be used in permissively licensed open-source software
+(e.g., Apache/MIT/BSD)?
+Async compatibility::
+Can the provider be used without blocking the asyncio event loop?
+
+== Backend options
+
+.`wave` module (stdlib)
+====
+[horizontal]
+Bit depth::
+Preserved (`int16` or `int32` for PCM WAV).
+Copying::
+Zero-copy via `readframes()` + `numpy.frombuffer()`.
+Format support::
+PCM `.wav` only.
+Licensing::
+MIT (Python standard library).
+Async::
+Blocking, but can be run in thread.
+
+Recommended for bit-exact, zero-copy prototypes using uncompressed PCM audio.
+Limited format support but cleanest legal profile.
+====
+
+.`soundfile` (libsndfile via `pysoundfile`)
+====
+[horizontal]
+Bit depth::
+Can preserve `int16` or `int32` if explicitly requested, but default is float32 with rescaling.
+Copying::
+Not zero-copy; internal buffering and format conversion occur.
+Format support::
+Broad (WAV, FLAC, OGG, AIFF, etc.).
+Licensing::
+MIT wrapper; LGPL for `libsndfile`.
+Async::
+Blocking; must be used in thread or via `asyncio.to_thread()`.
+
+Provides good format coverage and safer licensing than ffmpeg/sox. Not truly zero-copy and float conversion is the default behaviour.
+====
+
+.`librosa`
+====
+[horizontal]
+Bit depth::
+Not preserved; always converts to `float32` with scaling to `[-1.0, 1.0]`.
+Copying::
+Not zero-copy; intermediate copies and conversions likely.
+Format support::
+Delegates to `soundfile` or `audioread`; behaviour depends on installed backends.
+Licensing::
+Permissive (ISC/MIT), but relies on backend tools with varied licenses.
+Async::
+Blocking; not designed for async use.
+
+Not suitable for audio input in this context.
+Use only for downstream feature extraction.
+====
+
+.`ffmpeg` (via subprocess)
+====
+[horizontal]
+Bit depth::
+Preserved if configured correctly (e.g. `-f s16le`, `-acodec pcm_s16le`).
+Copying::
+Zero-copy possible by piping raw output and wrapping with `frombuffer()`.
+Format support::
+Extensive (MP3, FLAC, AAC, OGG, etc.).
+Licensing::
+GPL if built with GPL codecs (typical); not suitable for unrestricted redistribution.
+Async::
+Blocking; requires subprocess with buffered output or background thread.
+
+Very powerful and flexible, but
+unsuitable for redistributable open research tools
+due to GPL licensing and subprocess complexity.
+====
+
+.`sox` (via subprocess)
+====
+[horizontal]
+Bit depth::
+Configurable and preserved (e.g. `-t s16`).
+Copying::
+Zero-copy possible using piped raw output.
+Format support::
+Broad (WAV, FLAC, MP3, AIFF, etc.).
+Licensing::
+GPLv2; not suitable for permissively licensed redistribution.
+Async::
+Blocking; requires subprocess and managed I/O.
+
+Same benefits and problems as ffmpeg.
+Good for testing but unsuitable for
+final distribution without licensing constraints.
+====
+
+
+== Behavioural differences by format
+
+Most decoding backends treat compressed formats
+(e.g., MP3, OGG) as fully recoverable, even though they have non-deterministic sample-level behaviour.
+This means:
+
+* The same `.mp3` decoded by different libraries may
+produce slightly different outputs.
+* Silent or clipped regions may not
+decode identically depending on the backend.
+
+It is important to treat all input as __approximated PCM__ once decoded,
+especially if it originates from lossy formats.
+For bit-level signal processing (like clipping repair),
+compressed input should be treated with caution.
+
+== Recommendation
+
+The initial implementation should use the `wave` module for:
+
+* Guaranteed bit-exact PCM input;
+* Zero-copy frame slicing (`frombuffer`);
+* Clean async integration via `asyncio.to_thread()`;
+* Licensing safety (MIT).
+
+Later extensions may support `soundfile`
+(with warnings on conversion), or
+an `ffmpeg`/`sox` subprocess backend marked as “GPL-sensitive”.
+
+== Extensibility strategy
+
+.Pluggable strategy pattern for the audio provider
+====
+WARNING: This source code was generated by an LLM.
+It serves as an illustration and nothing more.
+
+[source,python]
+----
+class AudioProvider:
+    def __init__(self, path: str, frame_size: int, ringbuffer: FrameRingBuffer, backend='wave'):
+        if backend == 'wave':
+            self.reader = WaveBackend(path, frame_size)
+        elif backend == 'soundfile':
+            self.reader = SoundFileBackend(path, frame_size)
+        # More backends later...
+----
+
+This allows future extension without affecting the processing pipeline.
+====
+
+== References
+
+bibliography::[]
+
+
