@@ -79,7 +79,7 @@ class FrameProcessing:
             else:
 
                 channel *= boost
-                boost += self.n_increase
+                boost = self.decibel_increase((channel_index + 1) *self.n_increase)
                     #Checks whether clipping has occured
                     #if self.clipping_detection(sample) == True:
                     #    print("CLIPPING DETECTED")  
