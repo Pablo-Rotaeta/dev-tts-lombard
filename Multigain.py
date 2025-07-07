@@ -64,7 +64,7 @@ class AudioProcessing:
                     buffers[ch] = deque(list(buffers[ch])[-(frame_size - 1):], maxlen=frame_size + block_size)
 
 class FrameProcessing:
-    def __init__(self, bit_depth, n_channels=5, n_increase=1):
+    def __init__(self, bit_depth, n_channels, n_increase=1):
         self.bit_depth = bit_depth
         self.buffer_size = 100
         self.buffer = [] 
@@ -73,9 +73,12 @@ class FrameProcessing:
 
     def process_stream(self, frame):
         boost = self.n_increase
+        
+        if len(frame) < 5:
+            frame = self.channel_creation(frame)
+
         for channel_index, channel in enumerate(frame): 
-             
-            if np.max(np.abs(channel)) > 1.0:
+            if self.clipping_detection == True: 
                 print("CLIPPING DETECTED")
                 if channel_index == 0:
                     raise RuntimeError("Audio clipping detected on 0th channel before any gain was applied. Boosting will further distort the audio")
@@ -85,14 +88,26 @@ class FrameProcessing:
 
                 channel *= boost
                 boost = self.decibel_increase((channel_index + 1) *self.n_increase)
-                    #Checks whether clipping has occured
-                    #if self.clipping_detection(sample) == True:
-                    #    print("CLIPPING DETECTED")  
-                        #Hard crash if the original ungained audio is clipped
-                    #    if frame_gen.index(channel) == 0:
-                        #If not channel 0, checks to swap frame.
-                    #    else:
-                    #        frame = self.frame_swap(sample, frame_gen)
+    
+        return frame
+
+    def channel_creation(self, frame):
+        #Creates more channels for boosting
+        loudest_amplitude = np.argmax(np.max(np.abs(frame), axis=1))
+        loudest_channel = frame[loudest_amplitude]
+
+        channels = 5 - frame.shape[0]
+        cloned_channels = []
+
+        for i in range(channels):
+            clone = loudest_channel.copy()
+            cloned_channels.append(clone)
+        cloned_array = np.array(cloned_channels)
+        return np.concatenate([frame, cloned_array], axis=0)
+
+    def clipping_detection(self, channel):
+        #np.max(np.abs(channel)) > 1.0
+        return np.max(channel) >= 1.0 or np.min(channel) <= -1.0
 
     def frame_swap(self, clipped_channel_idx, frame):
         #Will swap the frame of a clipped channel for an unclipped one.
@@ -114,20 +129,12 @@ class FrameProcessing:
     def decibel_increase(self, n_increase):
         return 10 ** (n_increase / 20)
             
-    def clipping_detection(self, sample):
-        #if bit_depth == None:
-        #    bit_depth = self.bit_depth
-        #upper_bounds = 2 ** (bit_depth - 1)
-        #lower_bounds = -upper_bounds
-        #print(frame)
-        #return lower_bounds <= frame <= upper_bounds
-        return abs(sample) > 1.0
-
     def amplify(self, sample):
         #gains and channels- boosted per channel
         return sample * self.n_increase
 
-    def reconstruct(self, buffered_frames, frame_hop):
+    def reconstruct(self, buffered_frames, frame_hop = 100):
+        # Combine buffered frames
         n_frames = len(buffered_frames)
         n_channels, frame_size = buffered_frames[0].shape
         total_length = frame_hop * (n_frames - 1) + frame_size
@@ -140,7 +147,6 @@ class FrameProcessing:
             end = start + frame_size
         
             reconstruct_sig[:, start:end] += frame * window
-
         return reconstruct_sig
 
 class Test:
@@ -151,8 +157,8 @@ class Test:
 
 if __name__ == '__main__':
     audio_file = 'Adele_train.wav'
-    info = sf.info(audio_file)
     
+    info = sf.info(audio_file)    
     db = 1 
 
 
@@ -171,7 +177,6 @@ if __name__ == '__main__':
 
     sf.write("output.wav", output_signal.T,samplerate=info.samplerate)
         
-    
     time1 = time()
     print(time1 - time0)
 #We need audio processing a
