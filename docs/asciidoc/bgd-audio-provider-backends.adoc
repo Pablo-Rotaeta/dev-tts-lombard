@@ -69,7 +69,36 @@ Can the provider be used without blocking the asyncio event loop?
 Bit depth::
 Preserved (`int16` or `int32` for PCM WAV).
 Copying::
-Zero-copy via `readframes()` + `numpy.frombuffer()`.
+Zero-copy via readframes() + numpy.frombuffer() or
+array.array.frombytes().
++
+[cols="1,1,1", options="header"]
+|===
+| Aspect
+| `numpy`
+| `array`
+
+| Memory sharing
+| Views existing memory (zero-copy)
+| Allocates new array, but avoids parsing
+
+| Type support
+| Arbitrary `dtype` (e.g. `int16`, `float32`, structured)
+| Basic C types only (e.g. `'h'`, `'i'`, `'f'`)
+
+| Dependencies
+| Requires NumPy
+| Standard library only
+
+| Performance
+| Very fast; supports vectorised operations
+| Very fast; no vector ops but minimal overhead
+
+| Use case
+| Signal math, feature extraction, DSP
+| Lightweight FIFO buffer, portable frame storage
+|===
+
 Format support::
 PCM `.wav` only.
 Licensing::
