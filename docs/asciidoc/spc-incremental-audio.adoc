@@ -31,7 +31,7 @@ It separates responsibilities cleanly into three cooperating classes:
 [graphviz,arch,png]
 ----
 digraph G {
-  AudioProvider -> FrameRingBuffer -> FrameProcessor;
+  AudioProvider -> FrameRingBuffer -> SampleProcessor;
 }
 ----
 
@@ -39,11 +39,11 @@ digraph G {
 ====
 The `FrameRingBuffer` is designed to be updated
 frame by frame by the `AudioProvider`, while
-the `FrameProcessor` has read access to the entire buffer contents.
+the `SampleProcessor` has read access to the entire buffer contents.
 
-If a `FrameProcessor` needs to compute over multiple frames
+If a `SampleProcessor` needs to compute over multiple frames
 (e.g., moving averages, windowed statistics, or overlapping features),
-it can do so incrementally using only the most recent frame and its own internal state.
+it can do so incrementally using only the most recent sample and its own internal state.
 It does __not__ need to explicitly look back into the ring.
 
 However, the ring buffer must still be large enough to accommodate
@@ -55,7 +55,7 @@ both stateless and stateful processing designs.
 
 === AudioProvider
 
-* Reads raw audio frames from file or stream using
+* Reads raw audio samples from file or stream using
 a pluggable backend.
 * Supports multiple formats
 (initially only WAV via the stdlib `wave` module).
@@ -74,13 +74,13 @@ non-blocking integration.
 frame and buffer size.
 * Tracks read and write positions independently.
 * Supports non-blocking `push()` and `try_read()` access.
-* Does not know or care where frames come from or go to.
+* Does not know or care where frames come from or samples go to.
 * Validates frame dtype and shape.
 * May support optional metadata introspection.
 
-=== FrameProcessor
+=== SampleProcessor
 
-* Pulls frames from the `FrameRingBuffer` and
+* Pulls samples from the `FrameRingBuffer` and
 applies transformation logic.
 * Never interacts with the `AudioProvider` directly.
 * Responsible for operations such as
@@ -89,6 +89,8 @@ clipping detection, amplification, or transformation.
 an asyncio-aware loop.
 * Can be extended to emit metadata or
 control signals if needed.
+* Optional: may be permitted to access the entire frame,
+but this really should rarely be needed.
 
 == Orchestration
 
@@ -103,7 +105,7 @@ WARNING: This code is to be seen as pseudocode; it has not been tested
 async def main():
     buffer = FrameRingBuffer(frame_size=1024, max_frames=128, dtype=np.int16)
     audio = AudioProvider("input.wav", 1024, buffer)
-    processor = FrameProcessor(buffer)
+    processor = SampleProcessor(buffer)
 
     asyncio.create_task(audio.start())
 
@@ -115,7 +117,7 @@ async def main():
 == Interaction constraints
 
 * `AudioProvider` must not know about downstream consumers.
-* `FrameProcessor` must not know about
+* `SampleProcessor` must not know about
 audio backends or file format.
 * All data flow passes through the ring buffer.
 * The ring buffer mediates
