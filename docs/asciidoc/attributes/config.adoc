@@ -19,5 +19,7 @@ include::./variables.adoc[]
 :toc:     left
 // This allows bullets in callouts, among other things
 :icons:   font
-//-----------------------------------------------------------------------
-// NB!! LAST LINE OF FILE 
+// Use Latexmath for math rendering
+:stem:    latexmath
+// -----------------------------------------------------------------------
+// NB!! LAST LINE OF FILE
