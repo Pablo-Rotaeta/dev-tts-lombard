@@ -18,6 +18,11 @@ from collections import deque
 import sys
 from time import time
 
+class RingBuffer:
+    def __init__(self, size):
+        self.size = size
+        pass
+
 class AudioProcessing:
     def __init__(self, audio_file="Adele_train.wav", bit_depth=16):
         self.audio_file = audio_file
@@ -122,9 +127,21 @@ class FrameProcessing:
         #gains and channels- boosted per channel
         return sample * self.n_increase
 
-    def reconstruct(self, buffered_frames):
-        # Combine buffered frames
-        raise NotImplementedError
+    def reconstruct(self, buffered_frames, frame_hop):
+        n_frames = len(buffered_frames)
+        n_channels, frame_size = buffered_frames[0].shape
+        total_length = frame_hop * (n_frames - 1) + frame_size
+
+        reconstruct_sig = np.zeros((n_channels, total_length))
+        window = np.hanning(frame_size)
+        
+        for idx, frame in enumerate(buffered_frames):
+            start = idx * frame_hop
+            end = start + frame_size
+        
+            reconstruct_sig[:, start:end] += frame * window
+
+        return reconstruct_sig
 
 class Test:
   def __init__(self, test, bit_rate):
@@ -134,6 +151,7 @@ class Test:
 
 if __name__ == '__main__':
     audio_file = 'Adele_train.wav'
+    info = sf.info(audio_file)
     
     db = 1 
 
@@ -142,10 +160,18 @@ if __name__ == '__main__':
 
     framep= FrameProcessing(audiop.bit_depth, audiop.channels, db)
     time0 = time()
+    buffered_frames = []
     for frame in audiop.frame_window(audio_file):
 #        for ch_idx, channel_data in enumerate(frame):
 #            print(f"Channel {ch_idx} values:", channel_data)
-        framep.process_stream(frame)
+        frame=framep.process_stream(frame)
+        buffered_frames.append(frame.copy())
+    
+    output_signal = framep.reconstruct(buffered_frames, frame_hop=100)
+
+    sf.write("output.wav", output_signal.T,samplerate=info.samplerate)
+        
+    
     time1 = time()
     print(time1 - time0)
 #We need audio processing a
@@ -164,14 +190,25 @@ if __name__ == '__main__':
     #Tests the sound
     #Spits out the output
 
-#Possible Steps:
-    #step 1. Read the file, identify the channels
-    #step 2. Choose a window size (number of samples per frame) + a hop size (how much needs to move)
-    #step 3. Apply different gain per channels in that frame + amplify samples in that window.
-    #step 4. detect clipping within each frame and choose the best segment(channel)
-    #step 5. highest gain without clipping
-    #step 6. reconstruct the signal
- 
+    #TO CHANGE:
+
+    #normalization (average that is adding up the averages with frames)
+    #we want to have normalization that can be got rid of - the user needs to be able to assume the averages
+    #accumulative average (each channel) and SD move average frame by frame??
+    #prepass that provides the parameters for normalization, normalize frame by frame
+    #number of channels should be checked
+    #flag for fixing the clipped audio (non-audio clipped)
+    #mono-audion that is not clipped 
+    #add channels until 5 (gap 1 dB) - make that into a flag / put the number of channels as a flag
+    #how much is the original gain per channel (check the difference betwee the highest that is not clipping and the lowest)
+    #option to store in a file/ not necessarily
+    #if we have several channels with diff gans (we assume that we know the gains)
+
+    #the avergaes, the gains (for original ) should be passed to us  - we get this info
+    #we can add separately the inducing gains(not the focus for now)
+    #circular frames - ring buffer
+    
+    #send Jens local min/max - test of max has moved out of scope every time
 
 #====GOALS====#
 """
