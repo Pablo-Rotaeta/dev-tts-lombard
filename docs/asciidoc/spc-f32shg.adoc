@@ -12,13 +12,13 @@ include::./attributes/config.adoc[]
 :keywords: float32, scaling, gain, headroom, precision, DSP
 
 {voc-sbtal} uses
-a custom internal audio representation called F32SHG
+a custom internal audio representation called `F32SHG`
 (float32 signal + headroom + gain).
 It is designed for high-precision digital signal processing (DSP), using
 reversible binary scaling to trade
 excess dynamic range for increased numerical resolution, while
 maintaining strict safety against overflow.
-`F32SHG` is not a new storage format but
+`F32SHG` is not a new storage format, but
 a reinterpretation of standard float32 audio, augmented with
 a sidecar gain value that controls the scaling.
 This means `F32SHG` signals can be
