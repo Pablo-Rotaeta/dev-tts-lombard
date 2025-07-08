@@ -11,18 +11,25 @@ include::./attributes/config.adoc[]
 :description: How to trade float32 dynamic range for precision in audio signal processing while maintaining safety under overflow.
 :keywords: float32, scaling, gain, headroom, precision, DSP
 
-{voc-sbtal} uses a custom float32 audio format called `F32SHG`,
-which stands for "float32 signal+headroom+gain".
-The format is used as
-an intermediate software representation of audio signals that
-allows for high-precision digital signal processing (DSP) while
-maintaining safety against overflow.
-`F32SHG` is non-lossy and can be converted to and from
-standard float32 audio incrementally,
-on a sample by sample basis, at a very low cost.
-A companion format, `F64SHG`,
-is also available for calculations that are
-particulatly sensitive to numerical precision.
+{voc-sbtal} uses
+a custom internal audio representation called F32SHG
+(float32 signal + headroom + gain).
+It is designed for high-precision digital signal processing (DSP), using
+reversible binary scaling to trade
+excess dynamic range for increased numerical resolution, while
+maintaining strict safety against overflow.
+`F32SHG` is not a new storage format but
+a reinterpretation of standard float32 audio, augmented with
+a sidecar gain value that controls the scaling.
+This means `F32SHG` signals can be
+stored, transmitted, and buffered using
+any system or file format that supports float32 streams.
+Conversion between `F32SHG` and standard float32 audio is
+fully reversible,
+incremental (sample-by-sample), and
+computationally cheap.
+A companion format, `F64SHG`, is also defined for use in
+calculations requiring extremely high numerical precision.
 
 == Background
 
