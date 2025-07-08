@@ -1,0 +1,232 @@
+include::./attributes/config.adoc[]
+= Ppecification: F32SHG, a float32 audio format with binary gain and reserved headroom for safe, high-precision DSP
+:author_1:         Jens Edlund
+:email_1:          edlund@speech.kth.se
+:firstname_1:      Jens
+:lastname_1:       Edlund
+:authorinitials_1: JE
+:revnumber:        {repoversion}
+:revdate:          2025-07-08
+:revremark:        Initial draft
+:description: How to trade float32 dynamic range for precision in audio signal processing while maintaining safety under overflow.
+:keywords: float32, scaling, gain, headroom, precision, DSP
+
+{voc-sbtal} uses a custom float32 audio format called `F32SHG`,
+which stands for "float32 signal+headroom+gain".
+The format is used as
+an intermediate software representation of audio signals that
+allows for high-precision digital signal processing (DSP) while
+maintaining safety against overflow.
+`F32SHG` is non-lossy and can be converted to and from
+standard float32 audio incrementally,
+on a sample by sample basis, at a very low cost.
+A companion format, `F64SHG`,
+is also available for calculations that are
+particulatly sensitive to numerical precision.
+
+== Background
+
+The `float32` format provides far more dynamic range than most
+audio signal processing tasks require:
+approximately 150 dB in total.
+However, only a small fraction of that range is used in typical
+audio signals.
+
+The interval `[-1.0, 1.0]`, often considered
+the nominal “safe” range for float audio,
+occupies just the top 48 dB of float32’s dynamic range.
+In float64, this disparity is even more extreme:
+`[-1.0, 1.0]` still represents 48 dB,
+but now out of a theoretical ~1200 dB range.
+
+This excess can be used strategically.
+In particular,
+we can trade dynamic range for numerical precision by
+scaling the signal upward in a reversible, binary-safe way.
+
+By applying a binary gain (i.e., stem:[×2ⁿ]),
+we shift the exponent and expose more of the 24-bit mantissa to
+the significant parts of the signal.
+This allows much finer numerical resolution where it matters,
+for example, during
+smoothing, clipping correction, or difference operations.
+The scaled signal can then be downscaled back to
+its original range after processing.
+
+.Properties of F32SHG scaling
+[horizontal]
+Fast::
+Scaling and descaling involve only a single multiplication by
+a binary factor (`2^n`),
+optimised by most compilers and DSP hardware.
+Lossless::
+Binary scaling preserves all bits in the mantissa,
+with no rounding or quantisation error as long as
+the final result stays within range.
+Safe::
+The only constraint is that
+the product of signal, gain, and processing overshoot must
+stay within float32’s finite dynamic range (`2^128`).
+No risk of gradual saturation or distortion as
+in fixed-point or clipped float.
+Reversible::
+The original signal can be recovered bit-for-bit
+(when applicable), or consistently descaled for output,
+using the inverse gain factor (`2^−n`).
+Precision-enhancing::
+The shift in exponent moves more of the mantissa into use, increasing the numerical resolution of small variations, particularly useful for difference, residual, and smoothing operations.
+Composable::
+Multiple processing stages can operate in
+the same scaled domain,
+as long as headroom is reserved conservatively.
+
+:fn-overfull: footnote:[ \
+We distinguish between __overfull__ and __clipped__ signals. + \
+Overfull signals:: \
+These exceed the nominal full scale \
+(`±1.0`) but are still fully represented in float32 \
+(e.g., `±1.3`). \
+These increase `s`. + \
+Clipped signals:: \
+These have already been truncated \
+(e.g., forcibly limited to \
+stem:`±1.0` by prior processing or hardware). \
+For such signals, assume `s = 0`. + \
+Only non-clipped, overfull signals consume range \
+that must be budgeted in the calculation above. \
+]
+
+.Definitions and constraints
+stem:[S = 2^s]::
+The maximum absolute value of
+the input signal before scaling{fn-overfull}.
+If the input is verifyably within stem:[±1.0]
+(i.e. information above 1.0 has been destroyed
+through e.g. clipping),
+we set stem:[s = 0].
+
+stem:[H = 2^h]::
+The headroom reserved for
+signal growth during processing
+(e.g. filter overshoot, feedback, or intentional overdrive).
+This is a safety margin specified in binary terms
+(i.e., stem:[H = 2^4] gives 24 dB of headroom).
+
+stem:[G = 2^g]::
+The scaling gain applied to the signal to
+increase numerical granularity before processing.
+
+We must ensure that the combination of these factors never exceeds float32’s maximum range:
+
+[stem]
+++++
+G × S × H ≤ FMAX = 2^{128}
+→ 2^g × 2^s × 2^h ≤ 2^{128}
+→ g + s + h ≤ 128
+++++
+
+Thus, for any input signal of peak `2^s` and desired headroom `2^h`, we compute the maximum allowable gain as:
+
+[stem]
+++++
+g = 128 − s − h
+++++
+
+== Gain and headroom trade-off (all in binary)
+
+NOTE: All dB values in the following table use
+a simplified rule:
+every binary doubling (stem:[2^1]) equals stem:[6 dB].
+This approximation is binary-safe,
+avoids decimal rounding, and
+aligns with how headroom and gain exponents scale.
+
+.Permissible gain levels for various binary headroom settings, assuming `s = 0` (i.e. input signal does not exceed ±1.0, or is accounted for in `H`)
+
+[cols=">1,>1,>1,>1",options=header]
+|===
+| Headroom
+stem:[dB]
+| Headroom exponent
+stem:[H = 2^h]
+| Gain exponent
+stem:[g = 128 − h]
+| Dynamic range
+after gain (dB)
+
+| 0 dB
+| 2^0
+| 128
+| 768 dB
+
+| 6 dB
+| 2^1
+| 127
+| 762 dB
+
+| 12 dB
+| 2^2
+| 126
+| 756 dB
+
+| 18 dB
+| 2^3
+| 125
+| 750 dB
+
+| 24 dB
+| 2^4
+| 124
+| 744 dB
+
+| 48 dB
+| 2^8
+| 120
+| 720 dB
+
+| 96 dB
+| 2^16
+| 112
+| 672 dB
+
+| 144 dB
+| 2^24
+| 104
+| 624 dB
+|===
+
+If your input signal exceeds ±1.0, subtract the corresponding `s` from the gain exponent:
+
+[stem]
+++++
+g = 128 − h − s
+++++
+
+For example, a signal peaking at ±8.0 (`s = 3`) with 24 dB headroom (`h = 4`) allows:
+
+[stem]
+++++
+g = 128 − 4 − 3 = 121
+→ G = 2^{121}
+++++
+
+== Underpinnings
+
+Float32 provides:
+
+* A __24-bit mantissa__, fixed
+* An __8-bit exponent__, offering a maximum finite value of stem:[2^128]
+* But _no guarantee_ that the mantissa is used efficiently unless
+the signal is scaled to an appropriate exponent range.
+
+By scaling the signal upward before processing, we:
+
+* Move the radix point, so that
+small variations are represented using more of the mantissa’s bit range
+* Increase effective resolution in the working signal range
+* Still avoid overflow as long as we obey
+stem:[g + s + h ≤ 128]
+
+After processing, the signal can be scaled back down by the inverse of stem:[G],
+restoring its original range for output or rendering.
+
