@@ -69,8 +69,8 @@ class WaveBackend:
 
     def read_frame(self):
 
-        raw = self.wav.readframes(self.frame_size) #in bytes
-        if not raw:
+        raw_data = self.wav.readframes(self.frame_size) #in bytes
+        if not raw_data:
             return None
         
         if self.sample_width == 3:
@@ -100,7 +100,7 @@ class RingBuffer:
     def __init__(self, frame_size, channels):
         self.frame_size = frame_size
         self.channels = channels
-        self.ring = np.zeros((frame_size, channels), dtype=numpy.float32)
+        self.ring = np.zeros((frame_size, channels), dtype=np.float32)
         self.size = 0
         self.read_pos = 0
         self.write_pos = 0
@@ -111,7 +111,7 @@ class RingBuffer:
 
     def enqueue(self, sample):
         with self.lock:
-            self.buffer[self.write_post] = sample
+            self.ring[self.write_pos] = sample
             self.write_pos = (self.write_pos + 1) % self.frame_size
             if self.size < self.frame_size:
                 self.size += 1
@@ -123,7 +123,7 @@ class RingBuffer:
         with self.lock:
             if self.size == 0:
                 return None
-            sample = self.buffer[self.read_pos].copy()
+            sample = self.ring[self.read_pos].copy()
             self.read_pos = (self.read_pos + 1) % self.frame_size
             self.size -= 1
             return sample
@@ -132,7 +132,7 @@ class RingBuffer:
         with self.lock:
             if self.size == 0:
                 return None
-            return self.buffer[self.read_pos].copy()
+            return self.ring[self.read_pos].copy()
 
 
     def get_last(self):
@@ -140,7 +140,7 @@ class RingBuffer:
             if self.size == 0:
                 return None
             last_index = (self.write_pos - 1 + self.frame_size) % self.frame_size
-            return self.buffer[last_index].copy()
+            return self.ring[last_index].copy()
 
     def is_empty(self):
         with self.lock:
@@ -154,7 +154,7 @@ class RingBuffer:
         with self.lock:
             if self.size == 0: return StopIteration
 
-        sample = self.buffer[self.read_pos].copy()
+        sample = self.ring[self.read_pos].copy()
 
 
         self.read_pos = (self.read_pos + 1) % self.frame_size
@@ -168,36 +168,39 @@ class AudioProvider:
     Manages the producer side - it runs WaveBackend in a separate thread 
     and feeds frames into a ring buffer for the consumer (SampleProcessor) to process.
     """
-
-    def __init__(self, path, frame_size, channels):
+    def __init__(self, path, frame_size=1024):
         self.backend = WaveBackend(path, frame_size)
-        self.ringbuffer = RingBuffer(frame_size,channels)
+        self.ringbuffer = RingBuffer(frame_size, self.backend.n_channels)
         self._running = True
-        self._frames_read = 0
-        self._frames_dropped = 0
-    
+        self._samples_read = 0
+        self._samples_dropped = 0
+
     @property
     def finished(self):
         return not self._running
-
-    async def start(self): 
+    
+    async def start(self):
         await asyncio.to_thread(self._produce_frames)
     
     def stop(self):
         """Tell the producer loop to stop. Not called atm"""
         self._running = False
 
-    def _produce_frames(self): # WaveBackend only Reads Frames(no push)
+    def _produce_frames(self): # _produce_frames method) - producer
+        #WaveBackend only Reads Frames(no push)
         try:
             while self._running:
                 frame = self.backend.read_frame()
                 if frame is None: #end of file
                     break
 
-            if not self._try_push(frame):
-                self._frames_dropped += 1
-            else:
-                self._frames_read += 1
+                for sample in frame: #WHICH SHAPE: array([L, R], dtype=np.int16)
+                    if self._try_push_sample(sample):
+                        self._samples_read +=1
+                    else:
+                        self._samples_dropped += 1
+
+                    
         except Exception as e:
             print(f"Audio producer error: {e}")
         finally:
@@ -205,22 +208,21 @@ class AudioProvider:
             self.backend.close()
             self._print_stats()
 
-
-    def _try_push(self, frame, retries=10): #push a frame of audio data into ring buffer
+    def _try_push_sample(self, sample, retries=10):
+        """Try to push a sample to the ring buffer with retries."""
         for _ in range(retries):
             try:
-                self.ringbuffer.enqueue(frame) #(push method from RingBuffer)
+                self.ringbuffer.enqueue(sample)  # Push individual sample
                 return True
             except BufferError:
                 if not self._running:
                     return False
-                time.sleep(0.001)
+                time.sleep(0.01)  # Small delay before retry
         return False
     
     def _print_stats(self):
-        total = self._frames_read
-        dropped = self._frames_dropped
-        print(f"Audio producer finished: {total} frames read, {dropped} dropped")
+        """Print statistics about samples processed."""
+        print(f"Audio producer finished: {self._samples_read} samples read, {self._samples_dropped} samples dropped")
 
     def get_audio_info(self):
         return (self.backend.n_channels, self.backend.sample_rate, self.backend.total_frames)
@@ -266,43 +268,38 @@ async def main(audio_file):
     """
     This is just a draft to check, NOT the atual solution
     """
-    frame_size = 1024
 
-    provider = AudioProvider(audio_file, frame_size) #creates a producer
+    provider = AudioProvider(audio_file, frame_size=1024) #creates a producer
+    # Start producer
+    producer_task = asyncio.create_task(provider.start())
+ 
+    # Simulate consumer
+    consumed = 0
+    start_time = time.time()
 
-    processor = SampleProcessor(provider.ringbuffer) #creates a consumer
-    # Start the producer task
-    reader_task = asyncio.create_task(provider.start()) #it starts the producer running in a separate thread
-    #pushes each frame into the ring buffer
-    frame_count = 0
-    #consumer loop
-    try:
-        while True:
-            avg = processor.process()
-            if avg is not None:
-                frame_count += 1
-                print(f"Frame {frame_count}: Average sample value = {avg:.2f}")
-            
-            if provider.finished and provider.ringbuffer.is_empty():
-                print("All frames processed.")
-                break
+    while not provider.finished or len(provider.ringbuffer) > 0: #consumer
+        sample = provider.ringbuffer.dequeue()
+        if sample is not None:
+            # Here you can process the sample
+            consumed += 1
+        else:
+            await asyncio.sleep(0.01)  # prevent busy loop
 
-            await asyncio.sleep(0.001)
-            
-    except KeyboardInterrupt:
-        print("Interrupted by user")
-        provider.running = False
-    
-    # Wait for producer to finish
-    await reader_task
-    print(f"Finished processing {frame_count} frames")
+    await producer_task
+    end_time = time.time()
+
+    channels, rate, total = provider.get_audio_info()
+    print(f"\nConsumed {consumed} samples")
+    print(f"Audio: {channels} channels, {rate} Hz, {total} frames")
+    print(f"Processing time: {end_time - start_time:.2f} seconds")
+
 
 if __name__ == "__main__":
     audio_file = sys.argv[1]
     time0 = time.time()
     asyncio.run(main(audio_file))
     time1 = time.time()
-    print(f"Total time: {time1 - time0:.2f} seconds")
+    print(f"\nTotal execution time: {time1 - time0:.2f} seconds")
     
 
     
@@ -313,8 +310,8 @@ FrameProcessing is the chunk from previous code, some parts might be reused for 
 class FrameProcessing:
     def __init__(self, bit_depth, n_channels, n_increase=1):
         self.bit_depth = bit_depth
-        self.buffer_size = 100
-        self.buffer = [] 
+        self.ring_size = 100
+        self.ring = [] 
         self.n_channels = n_channels
         self.n_increase = self.decibel_increase(n_increase)
 
