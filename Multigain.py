@@ -110,30 +110,57 @@ class RingBuffer:
         return self.size
 
     def enqueue(self, sample):
-        new_sample = np.array(sample, dtype=np.float32)
-
         with self.lock:
             self.buffer[self.write_post] = sample
             self.write_pos = (self.write_pos + 1) % self.frame_size
-            if self.size < self.max samples:
+            if self.size < self.frame_size:
                 self.size += 1
             else:
-                self.read_pos = (self.read_pos + 1) % self.max_samples
-        if self.rear is None:
-            self.front = self.rear = new_sample
-        else:
-            se
+                self.read_pos = (self.read_pos + 1) % self.frame_size
+
+
     def dequeue(self):
-        pass
+        with self.lock:
+            if self.size == 0:
+                return None
+            sample = self.buffer[self.read_pos].copy()
+            self.read_pos = (self.read_pos + 1) % self.frame_size
+            self.size -= 1
+            return sample
 
     def get_first(self):
-        pass
+        with self.lock:
+            if self.size == 0:
+                return None
+            return self.buffer[self.read_pos].copy()
+
 
     def get_last(self):
-        pass
+        with self.lock:
+            if self.size == 0:
+                return None
+            last_index = (self.write_pos - 1 + self.frame_size) % self.frame_size
+            return self.buffer[last_index].copy()
 
     def is_empty(self):
-        pass
+        with self.lock:
+            return self.size == 0
+
+    def __iter__(self):
+        self.iteration_count = 0
+        return self
+
+    def __next__(self):
+        with self.lock:
+            if self.size == 0: return StopIteration
+
+        sample = self.buffer[self.read_pos].copy()
+
+
+        self.read_pos = (self.read_pos + 1) % self.frame_size
+        self.size -= 1
+
+        return sample
 
 
 class AudioProvider:
