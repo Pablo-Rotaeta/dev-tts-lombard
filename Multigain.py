@@ -1,67 +1,216 @@
-"""This is a possible skeleton for the Software Components
-- Input: x bit depth 
-- Output: 2 options: 
-    1. x (same) bit depth 
-    2. 32 bit float (no clipping)
-    3. chosen bit depth (possible clipping)
-
-Sliding window/ frame:
-    frame = x samples
-    hop = 1 sample (try out several ones to see speed/memory)
-
-    Write in file results about it.
-"""
-
+"Skeleton for restructuring with a ring buffer"
+import wave
 import numpy as np
-import soundfile as sf
-from collections import deque
+import asyncio
+import threading
+import array
 import sys
-from time import time
+import time
 
-class RingBuffer:
-    def __init__(self, size):
-        self.size = size
-        pass
+class WaveBackend:
+    def __init__(self, path: str, frame_size: int):
+        self.frame_size = frame_size
+        self.wav = wave.open(path, 'rb')
+        self.sample_width = self.wav.getsampwidth()
+        self.n_channels = self.wav.getnchannels()
+        self.sample_rate = self.wav.getframerate()
+        self.dtype = self._get_dtype()
+        
+        # Calculate total frames for debugging
+        self.total_frames = self.wav.getnframes()
+        print(f"Audio info: {self.n_channels} channels, {self.sample_rate}Hz, {self.total_frames} total frames")
 
-class AudioProcessing:
-    def __init__(self, audio_file="Adele_train.wav", bit_depth=16):
-        self.audio_file = audio_file
-        self.frame_size = 1024
-        self.sample_rate = None
-        self.audio_data = None
-        self.bit_depth = bit_depth
-        self.channels = sf.info(audio_file).channels
+    def _get_dtype(self):
+        if self.sample_width == 2:
+            return np.int16
+        elif self.sample_width == 4:
+            return np.int32
+        else:
+            raise ValueError(f"Unsupported sample width: {self.sample_width}")
 
-    def load_audio(self):
-        info = sf.info(self.audio_file)
-        bit_depth = int(info.subtype_info.split()[1])
-        assert self.bit_depth == bit_depth, f"Given bit depth:{self.bit_depth}  does not match file bit depth: {bit_depth}"
+    def read_frame(self):
+        raw = self.wav.readframes(self.frame_size)
+        if not raw:
+            return None
+            
+        # Convert to numpy array
+        data = np.frombuffer(raw, dtype=self.dtype)
+        if data.size == 0:
+            return None
+            
+        # Reshape to (samples, channels)
+        if self.n_channels == 1:
+            return data.reshape(-1, 1)
+        else:
+            return data.reshape(-1, self.n_channels)
 
-    def frame_window(self, audio_file, frame_size=1024, hop_size=100, block_size=4096):
-        with sf.SoundFile(audio_file) as f:
-            num_channels = f.channels
-            buffers = [deque(maxlen=frame_size + block_size) for ch in range(num_channels)]
-            #one buffer per channel
+    def close(self):
+        if hasattr(self, 'wav') and self.wav:
+            self.wav.close()
+            self.wav = None
 
-            while True:
-                block = f.read(frames=block_size, always_2d=True)
-                if block.shape[0] == 0:
+
+class FrameRingBuffer:
+    def __init__(self, frame_size, max_frames, n_channels, dtype):
+        self.frame_size = frame_size
+        self.max_frames = max_frames
+        self.n_channels = n_channels
+        self.dtype = dtype
+        self.lock = threading.Lock()
+
+        self.write_idx = 0
+        self.read_idx = 0
+        self.size = 0
+
+        self.buffer = np.zeros((max_frames, frame_size, n_channels), dtype=dtype)
+
+    def push(self, frame):
+        raise NotImplementedError
+
+    def try_read(self):
+        NotImplementedError
+
+    def is_empty(self):
+        raise NotImplementedError
+
+    def get_size(self):
+        raise NotImplementedError
+
+
+class AudioProvider:
+    """
+    This needs to be refactored!
+    """
+    def __init__(self, path, frame_size, max_frames=10):
+        self.backend = WaveBackend(path, frame_size)
+        self.ringbuffer = FrameRingBuffer(
+            frame_size=frame_size,
+            max_frames=max_frames,
+            n_channels=self.backend.n_channels,
+            dtype=self.backend.dtype
+        )
+        self.running = True
+        self.finished = False  # Add this flag
+
+    async def start(self): 
+        await asyncio.to_thread(self._run)
+
+    def _run(self):
+        frame_count = 0
+        try:
+            while self.running:
+                frame = self.backend.read_frame()
+                if frame is None:
+                    print(f"End of file reached after {frame_count} frames")
                     break
+                
+                frame_count += 1
+                
+                # Try to push frame, but don't retry forever
+                success = False
+                for attempt in range(50):  # Reduced attempts
+                    try:
+                        self.ringbuffer.push(frame)
+                        success = True
+                        break
+                    except BufferError:
+                        if not self.running:  # Exit if stopped
+                            break
+                        time.sleep(0.01)  # Wait longer between attempts
+                
+                if not success:
+                    print(f"Dropped frame {frame_count}")
+                    
+        except Exception as e:
+            print(f"Error in audio provider: {e}")
+        finally:
+            print("Producer finished, setting flags...")
+            self.running = False
+            self.finished = True
+            self.backend.close()
 
-                for ch in range(num_channels):
-                    buffers[ch].extend(block[:, ch]) #append new samples to each channel
 
-                max_frames = len(buffers[0]) - frame_size + 1
-                if max_frames <= 0:
-                    continue
+class SampleProcessor:
+    """
+    shoudl consume frames from the shared FrameRingBuffer
+    For each frame, it should compute the average audio sample value. 
+    Needs to work with frames sample by sample -> do the actual processing
+    """
+    def __init__(self, ringbuffer):
+        self.ringbuffer = ringbuffer
+        self.n_increase = self.decibel_increase(n_increase=1)
 
-                for i in range(0, max_frames, hop_size):
-                    frame=np.stack([np.array(buffers[ch])[i : i +frame_size] for ch in range(num_channels)])
-                    yield frame
+    def process(self):
+        #returns the average for each frame/each channel
+        frame = self.ringbuffer.try_read()
+        if frame is None:
+            return None
 
-                #keep the overlapping part between blocks
-                for ch in range(num_channels):
-                    buffers[ch] = deque(list(buffers[ch])[-(frame_size - 1):], maxlen=frame_size + block_size)
+        # Ensure input is a numpy array for mean calculation
+        if isinstance(frame, array.array):
+            samples = np.frombuffer(frame, dtype=frame.typecode)
+        elif isinstance(frame, np.ndarray):
+            samples = frame
+        else:
+            raise TypeError("Unsupported frame type")
+
+        # Compute average sample value across channels:
+        if frame.ndim == 2:
+            samples = frame.mean(axis=1)  # Average across channels
+        else:
+            samples = frame  # Mono
+
+        avg = samples.mean()
+        return avg
+    
+    def decibel_increase(self, n_increase):
+        return 10 ** (n_increase / 20)
+
+async def main(audio_file):
+    """
+    This is just a draft to check, NOT the atual solution
+    """
+    frame_size = 1024
+
+    provider = AudioProvider(audio_file, frame_size) #creates a producer
+
+    processor = SampleProcessor(provider.ringbuffer) #creates a consumer
+    # Start the producer task
+    reader_task = asyncio.create_task(provider.start()) #it starts the producer running in a separate thread
+    #pushes each frame into the ring buffer
+    frame_count = 0
+    #consumer loop
+    try:
+        while True:
+            avg = processor.process()
+            if avg is not None:
+                frame_count += 1
+                print(f"Frame {frame_count}: Average sample value = {avg:.2f}")
+            
+            if provider.finished and provider.ringbuffer.is_empty():
+                print("All frames processed.")
+                break
+
+            await asyncio.sleep(0.001)
+            
+    except KeyboardInterrupt:
+        print("Interrupted by user")
+        provider.running = False
+    
+    # Wait for producer to finish
+    await reader_task
+    print(f"Finished processing {frame_count} frames")
+
+if __name__ == "__main__":
+    audio_file = sys.argv[1]
+    time0 = time.time()
+    asyncio.run(main(audio_file))
+    time1 = time.time()
+    print(f"Total time: {time1 - time0:.2f} seconds")
+    
+"""
+FrameProcessing is the chunk from previous code, some parts might be reused for this new structure
+"""      
 
 class FrameProcessing:
     def __init__(self, bit_depth, n_channels, n_increase=1):
@@ -123,9 +272,7 @@ class FrameProcessing:
         
         return frame
 
-        
-        
-                    
+                        
     def decibel_increase(self, n_increase):
         return 10 ** (n_increase / 20)
             
@@ -154,31 +301,6 @@ class Test:
     self.audio = test
     self.bit_rate = bit_rate
 
-
-if __name__ == '__main__':
-    audio_file = 'Adele_train.wav'
-    
-    info = sf.info(audio_file)    
-    db = 1 
-
-
-    audiop = AudioProcessing(audio_file)
-
-    framep= FrameProcessing(audiop.bit_depth, audiop.channels, db)
-    time0 = time()
-    buffered_frames = []
-    for frame in audiop.frame_window(audio_file):
-#        for ch_idx, channel_data in enumerate(frame):
-#            print(f"Channel {ch_idx} values:", channel_data)
-        frame=framep.process_stream(frame)
-        buffered_frames.append(frame.copy())
-    
-    output_signal = framep.reconstruct(buffered_frames, frame_hop=100)
-
-    sf.write("output.wav", output_signal.T,samplerate=info.samplerate)
-        
-    time1 = time()
-    print(time1 - time0)
 #We need audio processing a
     #Amplification
     #Clipping detection
