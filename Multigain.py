@@ -49,6 +49,44 @@ class WaveBackend:
             self.wav.close()
             self.wav = None
 
+class RingBuffer:
+    def __init__(self, frame_size, channels):
+        self.frame_size = frame_size
+        self.channels = channels
+        self.ring = np.zeros((frame_size, channels), dtype=numpy.float32)
+        self.size = 0
+        self.read_pos = 0
+        self.write_pos = 0
+        self.lock = threading.Lock()
+
+    def __len__(self):
+        return self.size
+
+    def enqueue(self, sample):
+        new_sample = np.array(sample, dtype=np.float32)
+
+        with self.lock:
+            self.buffer[self.write_post] = sample
+            self.write_pos = (self.write_pos + 1) % self.frame_size
+            if self.size < self.max samples:
+                self.size += 1
+            else:
+                self.read_pos = (self.read_pos + 1) % self.max_samples
+        if self.rear is None:
+            self.front = self.rear = new_sample
+        else:
+            se
+    def dequeue(self):
+        pass
+
+    def get_first(self):
+        pass
+
+    def get_last(self):
+        pass
+
+    def is_empty(self):
+        pass
 
 class FrameRingBuffer:
     def __init__(self, frame_size, max_frames, n_channels, dtype):
