@@ -1,4 +1,5 @@
 "Skeleton for restructuring with a ring buffer"
+
 import wave
 import numpy as np
 import asyncio
@@ -7,13 +8,30 @@ import array
 import sys
 import time
 
+"""
+The pattern is: 
+WaveBackend reads file 
+→ AudioProvider manages the producer thread 
+→ Ring buffer stores frames 
+→ SampleProcessor consumes and processes frames
+"""
+
 class WaveBackend:
+    """
+    A wrapper around Python's wave module that reads audio files frame by frame.
+    Only handles file reaidng
+    returns non-normalized data in the np.array X channels
+    """
     def __init__(self, path: str, frame_size: int):
         self.frame_size = frame_size
         self.wav = wave.open(path, 'rb')
+
         self.sample_width = self.wav.getsampwidth()
+        self.bit_depth = self.sample_width * 8
+
         self.n_channels = self.wav.getnchannels()
         self.sample_rate = self.wav.getframerate()
+       
         self.dtype = self._get_dtype()
         
         # Calculate total frames for debugging
@@ -21,23 +39,51 @@ class WaveBackend:
         print(f"Audio info: {self.n_channels} channels, {self.sample_rate}Hz, {self.total_frames} total frames")
 
     def _get_dtype(self):
-        if self.sample_width == 2:
+        if self.sample_width == 1:
+            return np.int8
+        elif self.sample_width == 2:
             return np.int16
+        elif self.sample_width == 3:
+            return np.int32 #24-bit stored as 32-bit
         elif self.sample_width == 4:
             return np.int32
         else:
             raise ValueError(f"Unsupported sample width: {self.sample_width}")
+        
+
+    def _24_to_32(self, raw_data: bytes):
+        """
+        wav in python doesn't work with 24 bit -> need to convert to 32
+        """
+        samples_24 = len(raw_data) // 3
+        samples_32 = bytearray(samples_24 * 4)
+        
+        for i in range(samples_24):
+            # Read 3 bytes (24-bit sample) and pad to 4 bytes (32-bit)
+            sample_24 = raw_data[i*3:(i+1)*3]
+            # Pad with zero byte at the end (little-endian)
+            samples_32[i*4:i*4+3] = sample_24
+            samples_32[i*4+3] = 0
+        
+        return bytes(samples_32)
 
     def read_frame(self):
-        raw = self.wav.readframes(self.frame_size)
+
+        raw = self.wav.readframes(self.frame_size) #in bytes
         if not raw:
             return None
-            
-        # Convert to numpy array
-        data = np.frombuffer(raw, dtype=self.dtype)
-        if data.size == 0:
-            return None
-            
+        
+        if self.sample_width == 3:
+            raw_data = self._24_to_32(raw_data)
+
+        # Convert raw_data to numpy array
+        data = np.frombuffer(raw_data, dtype=self.dtype)
+
+        # For 24-bit audio, we need to shift values to get proper range
+        if self.bit_depth == 24:
+            # 24-bit values are left-justified in 32-bit containers
+            data = data // 256  # Shift right 8 bits
+
         # Reshape to (samples, channels)
         if self.n_channels == 1:
             return data.reshape(-1, 1)
@@ -48,6 +94,7 @@ class WaveBackend:
         if hasattr(self, 'wav') and self.wav:
             self.wav.close()
             self.wav = None
+
 
 class RingBuffer:
     def __init__(self, frame_size, channels):
@@ -88,84 +135,68 @@ class RingBuffer:
     def is_empty(self):
         pass
 
-class FrameRingBuffer:
-    def __init__(self, frame_size, max_frames, n_channels, dtype):
-        self.frame_size = frame_size
-        self.max_frames = max_frames
-        self.n_channels = n_channels
-        self.dtype = dtype
-        self.lock = threading.Lock()
-
-        self.write_idx = 0
-        self.read_idx = 0
-        self.size = 0
-
-        self.buffer = np.zeros((max_frames, frame_size, n_channels), dtype=dtype)
-
-    def push(self, frame):
-        raise NotImplementedError
-
-    def try_read(self):
-        NotImplementedError
-
-    def is_empty(self):
-        raise NotImplementedError
-
-    def get_size(self):
-        raise NotImplementedError
-
 
 class AudioProvider:
     """
-    This needs to be refactored!
+    Manages the producer side - it runs WaveBackend in a separate thread 
+    and feeds frames into a ring buffer for the consumer (SampleProcessor) to process.
     """
-    def __init__(self, path, frame_size, max_frames=10):
+
+    def __init__(self, path, frame_size, channels):
         self.backend = WaveBackend(path, frame_size)
-        self.ringbuffer = FrameRingBuffer(
-            frame_size=frame_size,
-            max_frames=max_frames,
-            n_channels=self.backend.n_channels,
-            dtype=self.backend.dtype
-        )
-        self.running = True
-        self.finished = False  # Add this flag
+        self.ringbuffer = RingBuffer(frame_size,channels)
+        self._running = True
+        self._frames_read = 0
+        self._frames_dropped = 0
+    
+    @property
+    def finished(self):
+        return not self._running
 
     async def start(self): 
-        await asyncio.to_thread(self._run)
+        await asyncio.to_thread(self._produce_frames)
+    
+    def stop(self):
+        """Tell the producer loop to stop. Not called atm"""
+        self._running = False
 
-    def _run(self):
-        frame_count = 0
+    def _produce_frames(self): # WaveBackend only Reads Frames(no push)
         try:
-            while self.running:
+            while self._running:
                 frame = self.backend.read_frame()
-                if frame is None:
-                    print(f"End of file reached after {frame_count} frames")
+                if frame is None: #end of file
                     break
-                
-                frame_count += 1
-                
-                # Try to push frame, but don't retry forever
-                success = False
-                for attempt in range(50):  # Reduced attempts
-                    try:
-                        self.ringbuffer.push(frame)
-                        success = True
-                        break
-                    except BufferError:
-                        if not self.running:  # Exit if stopped
-                            break
-                        time.sleep(0.01)  # Wait longer between attempts
-                
-                if not success:
-                    print(f"Dropped frame {frame_count}")
-                    
+
+            if not self._try_push(frame):
+                self._frames_dropped += 1
+            else:
+                self._frames_read += 1
         except Exception as e:
-            print(f"Error in audio provider: {e}")
+            print(f"Audio producer error: {e}")
         finally:
-            print("Producer finished, setting flags...")
-            self.running = False
-            self.finished = True
+            self._running = False
             self.backend.close()
+            self._print_stats()
+
+
+    def _try_push(self, frame, retries=10): #push a frame of audio data into ring buffer
+        for _ in range(retries):
+            try:
+                self.ringbuffer.enqueue(frame) #(push method from RingBuffer)
+                return True
+            except BufferError:
+                if not self._running:
+                    return False
+                time.sleep(0.001)
+        return False
+    
+    def _print_stats(self):
+        total = self._frames_read
+        dropped = self._frames_dropped
+        print(f"Audio producer finished: {total} frames read, {dropped} dropped")
+
+    def get_audio_info(self):
+        return (self.backend.n_channels, self.backend.sample_rate, self.backend.total_frames)
 
 
 class SampleProcessor:
@@ -245,6 +276,8 @@ if __name__ == "__main__":
     asyncio.run(main(audio_file))
     time1 = time.time()
     print(f"Total time: {time1 - time0:.2f} seconds")
+    
+
     
 """
 FrameProcessing is the chunk from previous code, some parts might be reused for this new structure
