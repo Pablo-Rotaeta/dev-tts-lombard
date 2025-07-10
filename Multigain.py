@@ -215,6 +215,7 @@ class AudioProvider:
                     
         except Exception as e:
             print(f"Audio producer error: {e}")
+
         finally:
             self._running = False
             self._finished = True
@@ -238,105 +239,35 @@ class AudioProvider:
     def get_audio_info(self):
         return (self.backend.n_channels, self.backend.sample_rate, self.backend.total_frames)
 
-class SampleProcessor:
-    """
-    shoudl consume frames from the shared FrameRingBuffer
-    For each frame, it should compute the average audio sample value. 
-    Needs to work with frames sample by sample -> do the actual processing
-    """
-    def __init__(self, ringbuffer):
-        self.ringbuffer = ringbuffer
-        self.n_increase = self.decibel_increase(n_increase=1)
-
-    def process(self):
-        #returns the average for each frame/each channel
-        frame = self.ringbuffer.try_read()
-        if frame is None:
-            return None
-
-        # Ensure input is a numpy array for mean calculation
-        if isinstance(frame, array.array):
-            samples = np.frombuffer(frame, dtype=frame.typecode)
-        elif isinstance(frame, np.ndarray):
-            samples = frame
-        else:
-            raise TypeError("Unsupported frame type")
-
-        # Compute average sample value across channels:
-        if frame.ndim == 2:
-            samples = frame.mean(axis=1)  # Average across channels
-        else:
-            samples = frame  # Mono
-
-        avg = samples.mean()
-        return avg
-    
-    def decibel_increase(self, n_increase):
-        return 10 ** (n_increase / 20)
-
    
-
-async def main(audio_file):
-    """
-    This is just a draft to check, NOT the atual solution
-    """
-
-    provider = AudioProvider(audio_file, frame_size=1024) #creates a producer
-    # Start producer
-    producer_task = asyncio.create_task(provider.start())
- 
-    # Simulate consumer
-    consumed = 0
-    start_time = time.time()
-    print('We are right before for loop')
-    async for sample in provider.ringbuffer:
-            
-            consumed += 1
-            print(consumed)
-
-    await producer_task
-    end_time = time.time()
-
-    channels, rate, total = provider.get_audio_info()
-    print(f"\nConsumed {consumed} samples")
-    print(f"Audio: {channels} channels, {rate} Hz, {total} frames")
-    print(f"Expected samples: {total * channels}")
-    print(f"Processing time: {end_time - start_time:.2f} seconds")
-
-
-if __name__ == "__main__":
-    audio_file = sys.argv[1]
-    time0 = time.time()
-    asyncio.run(main(audio_file))
-    time1 = time.time()
-    print(f"\nTotal execution time: {time1 - time0:.2f} seconds")
-
 class SampleProcessor:
-    #shoudl consume sample by sample from the shared FrameRingBuffer
-    def __init__(self, channels, bit_depth):
+    #should consume sample by sample from the shared FrameRingBuffer
+    def __init__(self, channels, bit_depth, tgt_channels = 5):
         self.channels = channels
         self.bit_depth = bit_depth
+        self.tgt_channels = tgt_channels
 
-        self.channel_gains = []
-        for i in range(channels):
+        #self.channel_gains = []
+        #for i in range(channels):
             # Each channel gets a different gain (example: 1dB, 2dB, 3dB, etc.)
-            gain_db = 1 + i  
-            self.channel_gains.append(self.decibel_increase(n_increase=gain_db))
+        #    gain_db = 1 + i  
+        #    self.channel_gains.append(self.decibel_increase(n_increase=gain_db))
 
         self.clipping_limits()
     
     def channel_creation(self, sample):
         #Creates more channels for boosting
         loudest_amplitude = np.argmax(np.max(np.abs(sample), axis=1)) #need to fix!! [row]
-        loudest_channel = sample[loudest_amplitude]
+        loudest_sample = sample[loudest_amplitude]
 
-        channels = 5 - sample.shape[0]
-        cloned_channels = []
+        req_samples = self.tgt_channels - sample.shape[0]
+        cloned_samples = []
 
-        for i in range(channels):
-            clone = loudest_channel.copy()
-            cloned_channels.append(clone)
-        cloned_array = np.array(cloned_channels)
+        for i in range(req_samples):
+            clone = loudest_sample.copy()
+            cloned_samples.append(clone)
+
+        cloned_array = np.array(cloned_samples)
         return np.concatenate([sample, cloned_array], axis=0) #[0.2 , 0.3, 1, 1, 1]
     
     def clipping_limits(self):
@@ -344,7 +275,7 @@ class SampleProcessor:
         self.min = -2**(self.bit_depth - 1)
     
     def clipping_detection(self, value):
-        return value > self.max or value < self.min
+        return value >= self.max or value =< self.min
     
     def decibel_increase(self, n_increase):
         return 10 ** (n_increase / 20)
@@ -376,16 +307,17 @@ class SampleProcessor:
 
         return amplified
 
-
-
-    def process(self, sample):
+    def process_stream(self, sample):
         
-        sample = self.channel_creation(sample)
+        if len(sample) < self.tgt_channels:
+            sample = self.channel_creation(sample)
 
-        amplified = np.zeros_like(sample, dtype=np.float32)
+        #amplified = np.zeros_like(sample, dtype=np.float32)
         clipped = np.zeros(self.channels, dtype=bool)
-
+        
         # 1. Detect clipped channels before amplification
+        if self.clipping_detection(sample):
+
         for ch in range(self.channels):
             if self.clipping_detection(sample[ch]):
                 clipped[ch] = True
@@ -409,6 +341,39 @@ class SampleProcessor:
         # 5. Clamp and output
         return amplified.astype(sample.dtype)
  
+async def main(audio_file):
+    """
+    This is just a draft to check, NOT the atual solution
+    """
+
+    provider = AudioProvider(audio_file, frame_size=1024) #creates a producer
+    processor = Sampleprocessor(provider.wavebackend.bit_depth, provider.wavebackend.n_channels) 
+    
+    # Start producer
+    producer_task = asyncio.create_task(provider.start())
+    # Simulate consumer
+    consumed = 0
+    start_time = time.time()
+    async for sample in provider.ringbuffer:
+            consumed += 1
+
+    await producer_task
+    end_time = time.time()
+
+    channels, rate, total = provider.get_audio_info()
+    print(f"\nConsumed {consumed} samples")
+    print(f"Audio: {channels} channels, {rate} Hz, {total} frames")
+    print(f"Expected samples: {total * channels}")
+    print(f"Processing time: {end_time - start_time:.2f} seconds")
+
+
+if __name__ == "__main__":
+    audio_file = sys.argv[1]
+    time0 = time.time()
+    asyncio.run(main(audio_file))
+    time1 = time.time()
+    print(f"\nTotal execution time: {time1 - time0:.2f} seconds")
+
 
 
 ####################################################################################################
