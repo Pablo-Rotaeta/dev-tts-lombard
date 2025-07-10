@@ -137,19 +137,6 @@ class RingBuffer:
             self.not_full.notify()
             return sample
 
-    #def get_first(self):
-    #    with self.lock:
-    #        if self.size == 0:
-    #            return None
-    #        return self.ring[self.read_pos].copy()
-
-
-    #def get_last(self):
-    #    with self.lock:
-    #        if self.size == 0:
-    #            return None
-    #        last_index = (self.write_pos - 1 + self.frame_size) % self.frame_size
-    #        return self.ring[last_index].copy()
 
     async def is_empty(self):
         async with self.lock:
@@ -275,14 +262,18 @@ class SampleProcessor:
         self.min = -2**(self.bit_depth - 1)
     
     def clipping_detection(self, value):
-        return value >= self.max or value =< self.min
+        return value >= self.max or value <= self.min
     
     def decibel_increase(self, n_increase):
         return 10 ** (n_increase / 20)
     
     def amplify(self, sample, channel_idx):
-        amplified = sample * self.channel_gains[channel_idx]
-        return max(self.min, min(self.max, amplified)) #CLAMPING TAKES MAX and MIN. 
+
+        gain = self.decibel_increase((channel_idx))
+        amplified = sample * gain
+        
+        return amplified
+    #max(self.min, min(self.max, amplified)) #CLAMPING TAKES MAX and MIN. 
     #is it what we need? amplifying in range?
 
     def replace_clipped_channels(self, amplified, clipped):
@@ -317,6 +308,7 @@ class SampleProcessor:
         
         # 1. Detect clipped channels before amplification
         if self.clipping_detection(sample):
+            pass
 
         for ch in range(self.channels):
             if self.clipping_detection(sample[ch]):
@@ -330,9 +322,17 @@ class SampleProcessor:
         # 3. Amplify non-clipped channels
         for ch in range(self.channels):
             if not clipped[ch]: #False
-                amplified[ch] = self.amplify(sample[ch], ch)
+                amplified[ch] = self.amplify(sample[ch], ch + 1)
             else:
                 amplified[ch] = 0  # Placeholder for now
+
+        # Now detect clipping AFTER AMPLIFICATION
+        for ch in range(self.channels):
+            if self.clipping_detection(sample[ch]):
+                clipped[ch] = True
+
+        if np.any(clipped):
+            sample = self.replace_clipped_channels(sample, clipped)
 
         # 4. Replace clipped channels with amplified value of best non-clipped channel
         if np.any(clipped):
@@ -347,7 +347,7 @@ async def main(audio_file):
     """
 
     provider = AudioProvider(audio_file, frame_size=1024) #creates a producer
-    processor = Sampleprocessor(provider.wavebackend.bit_depth, provider.wavebackend.n_channels) 
+    processor = SampleProcessor(provider.backend.bit_depth, provider.backend.n_channels) 
     
     # Start producer
     producer_task = asyncio.create_task(provider.start())
@@ -355,6 +355,7 @@ async def main(audio_file):
     consumed = 0
     start_time = time.time()
     async for sample in provider.ringbuffer:
+            #processed_sample = processor.process_stream(sample)
             consumed += 1
 
     await producer_task
