@@ -310,8 +310,106 @@ if __name__ == "__main__":
     asyncio.run(main(audio_file))
     time1 = time.time()
     print(f"\nTotal execution time: {time1 - time0:.2f} seconds")
+
+class SampleProcessor:
+    #shoudl consume sample by sample from the shared FrameRingBuffer
+    def __init__(self, channels, bit_depth):
+        self.channels = channels
+        self.bit_depth = bit_depth
+
+        self.channel_gains = []
+        for i in range(channels):
+            # Each channel gets a different gain (example: 1dB, 2dB, 3dB, etc.)
+            gain_db = 1 + i  
+            self.channel_gains.append(self.decibel_increase(n_increase=gain_db))
+
+        self.clipping_limits()
     
-print(f"Processing time: {end_time - start_time:.2f} seconds")
+    def channel_creation(self, sample):
+        #Creates more channels for boosting
+        loudest_amplitude = np.argmax(np.max(np.abs(sample), axis=1)) #need to fix!! [row]
+        loudest_channel = sample[loudest_amplitude]
+
+        channels = 5 - sample.shape[0]
+        cloned_channels = []
+
+        for i in range(channels):
+            clone = loudest_channel.copy()
+            cloned_channels.append(clone)
+        cloned_array = np.array(cloned_channels)
+        return np.concatenate([sample, cloned_array], axis=0) #[0.2 , 0.3, 1, 1, 1]
+    
+    def clipping_limits(self):
+        self.max = 2**(self.bit_depth - 1) - 1
+        self.min = -2**(self.bit_depth - 1)
+    
+    def clipping_detection(self, value):
+        return value > self.max or value < self.min
+    
+    def decibel_increase(self, n_increase):
+        return 10 ** (n_increase / 20)
+    
+    def amplify(self, sample, channel_idx):
+        amplified = sample * self.channel_gains[channel_idx]
+        return max(self.min, min(self.max, amplified)) #CLAMPING TAKES MAX and MIN. 
+    #is it what we need? amplifying in range?
+
+    def replace_clipped_channels(self, amplified, clipped):
+        """
+        Replaces clipped channels in `amplified` array with the best available non-clipped channel.
+        - `amplified`: array of channel values (float32 or int)
+        - `clipped`: boolean array indicating which channels are clipped
+        """
+        non_clipped_indices = np.where(~clipped)[0]
+        if non_clipped_indices.size == 0:
+            # All channels clipped: hard clamp and return
+            print("clipping detected")
+            return np.zeros_like(amplified, dtype=amplified.dtype)
+
+        # Pick the non-clipped channel with the highest gain
+        best_idx = non_clipped_indices[np.argmax([self.channel_gains[i] for i in non_clipped_indices])]
+        replacement_value = amplified[best_idx]
+
+        for ch in range(amplified.shape[0]):
+            if clipped[ch]:
+                amplified[ch] = replacement_value
+
+        return amplified
+
+
+
+    def process(self, sample):
+        
+        sample = self.channel_creation(sample)
+
+        amplified = np.zeros_like(sample, dtype=np.float32)
+        clipped = np.zeros(self.channels, dtype=bool)
+
+        # 1. Detect clipped channels before amplification
+        for ch in range(self.channels):
+            if self.clipping_detection(sample[ch]):
+                clipped[ch] = True
+
+        # 2. If all clipped, discard sample
+        if np.all(clipped):
+            print("clipping detected")
+            raise RuntimeError("all channels are clipped")
+
+        # 3. Amplify non-clipped channels
+        for ch in range(self.channels):
+            if not clipped[ch]: #False
+                amplified[ch] = self.amplify(sample[ch], ch)
+            else:
+                amplified[ch] = 0  # Placeholder for now
+
+        # 4. Replace clipped channels with amplified value of best non-clipped channel
+        if np.any(clipped):
+            amplified = self.replace_clipped_channels(amplified, clipped)
+
+        # 5. Clamp and output
+        return amplified.astype(sample.dtype)
+ 
+
 
 ####################################################################################################
 ####################################################################################################
