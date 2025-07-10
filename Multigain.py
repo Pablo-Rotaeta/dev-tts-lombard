@@ -105,12 +105,16 @@ class RingBuffer:
         self.read_pos = 0
         self.write_pos = 0
         self.lock = threading.Lock()
+        self.producer_finished = False
 
     def __len__(self):
         return self.size
 
     def enqueue(self, sample):
         with self.lock:
+#            if self.size >= self.frame_size:
+#                pass
+
             self.ring[self.write_pos] = sample
             self.write_pos = (self.write_pos + 1) % self.frame_size
             if self.size < self.frame_size:
@@ -145,22 +149,25 @@ class RingBuffer:
     def is_empty(self):
         with self.lock:
             return self.size == 0
+    
+    def mark_producer_finished(self):
+        with self.lock:
+            self.producer_finished = True
 
     def __iter__(self):
-        self.iteration_count = 0
         return self
+
 
     def __next__(self):
         with self.lock:
-            if self.size == 0: return StopIteration
-
-        sample = self.ring[self.read_pos].copy()
-
-
-        self.read_pos = (self.read_pos + 1) % self.frame_size
-        self.size -= 1
-
-        return sample
+            if self.size == 0:
+                if self.producer_finished:
+                    raise StopIteration
+            else:
+                sample = self.ring[self.read_pos].copy()
+                self.read_pos = (self.read_pos + 1) % self.frame_size
+                self.size -= 1
+                return sample
 
 
 class AudioProvider:
@@ -193,7 +200,6 @@ class AudioProvider:
                 frame = self.backend.read_frame()
                 if frame is None: #end of file
                     break
-
                 for sample in frame: #WHICH SHAPE: array([L, R], dtype=np.int16)
                     if self._try_push_sample(sample):
                         self._samples_read +=1
@@ -205,6 +211,7 @@ class AudioProvider:
             print(f"Audio producer error: {e}")
         finally:
             self._running = False
+            self.ringbuffer.mark_producer_finished()
             self.backend.close()
             self._print_stats()
 
@@ -215,6 +222,7 @@ class AudioProvider:
                 self.ringbuffer.enqueue(sample)  # Push individual sample
                 return True
             except BufferError:
+                print('BufferError')
                 if not self._running:
                     return False
                 time.sleep(0.01)  # Small delay before retry
@@ -271,20 +279,24 @@ async def main(audio_file):
 
     provider = AudioProvider(audio_file, frame_size=1024) #creates a producer
     # Start producer
-    producer_task = asyncio.create_task(provider.start())
- 
+    asyncio.create_task(provider.start())
+    print(producer_task) 
     # Simulate consumer
     consumed = 0
     start_time = time.time()
 
-    while not provider.finished or len(provider.ringbuffer) > 0: #consumer
-        sample = provider.ringbuffer.dequeue()
-        if sample is not None:
-            # Here you can process the sample
-            consumed += 1
-        else:
-            await asyncio.sleep(0.01)  # prevent busy loop
-
+#    while not provider.finished or len(provider.ringbuffer) > 0: #consumer
+#        sample = provider.ringbuffer.dequeue()
+    print("We are at iteration")
+    for sample in provider.ringbuffer:
+        # Here you can process the sample
+        print(sample)
+        consumed += 1
+        print(consumed)
+        if provider.finished and len(provider.ringbuffer) == 0:
+            break
+    
+    
     await producer_task
     end_time = time.time()
 
@@ -301,12 +313,28 @@ if __name__ == "__main__":
     time1 = time.time()
     print(f"\nTotal execution time: {time1 - time0:.2f} seconds")
     
+####################################################################################################
+####################################################################################################
+####################################################################################################
+####################################################################################################
+####################################################################################################
+####################################################################################################
+####################################################################################################
+####################################################################################################
 
     
 """
 FrameProcessing is the chunk from previous code, some parts might be reused for this new structure
 """      
-
+####################################################################################################
+####################################################################################################
+####################################################################################################
+####################################################################################################
+####################################################################################################
+####################################################################################################
+####################################################################################################
+####################################################################################################
+####################################################################################################
 class FrameProcessing:
     def __init__(self, bit_depth, n_channels, n_increase=1):
         self.bit_depth = bit_depth
