@@ -21,8 +21,11 @@ class WaveBackend:
     A wrapper around Python's wave module that reads audio files frame by frame.
     Only handles file reaidng
     returns non-normalized data in the np.array X channels
+
+    Assumption! we receive an audio ONLY in 16 bit
     """
     def __init__(self, path: str, frame_size: int):
+        
         self.frame_size = frame_size
         self.wav = wave.open(path, 'rb')
 
@@ -33,6 +36,8 @@ class WaveBackend:
         self.sample_rate = self.wav.getframerate()
        
         self.dtype = self._get_dtype()
+
+        self.max_value = self._get_noise_floor() #for scaling
         
         # Calculate total frames for debugging
         self.total_frames = self.wav.getnframes()
@@ -66,24 +71,35 @@ class WaveBackend:
             samples_32[i*4+3] = 0
         
         return bytes(samples_32)
+    
+    def _get_noise_floor(self):
+        """
+        get max value to scale 
+        """
+        return float(2 ** (self.bit_depth - 1)) #32768.0 for 16 bit
+
 
     def read_frame(self):
+        """
+        we assume that we receive an audio only in 16 bit -> work with it in 32 bit
+        """
 
         raw_data = self.wav.readframes(self.frame_size) #in bytes
+        
         if not raw_data:
             return None
         
-        if self.sample_width == 3:
-            raw_data = self._24_to_32(raw_data)
+        #if self.sample_width == 3:
+        #    raw_data = self._24_to_32(raw_data)
 
-        # Convert raw_data to numpy array
-        data = np.frombuffer(raw_data, dtype=self.dtype)
+        # For 24-bit -> shift values in 32-bit containers
+        #if self.bit_depth == 24:
+        #    data = data // 256  # Shift right 8 bits
+        #    data = np.frombuffer(raw_data, dtype=self.dtype)
 
-        # For 24-bit audio, we need to shift values to get proper range
-        if self.bit_depth == 24:
-            # 24-bit values are left-justified in 32-bit containers
-            data = data // 256  # Shift right 8 bits
-
+        # SCALE 16 bit raw_data to numpy array 32 float 
+        data = np.frombuffer(raw_data, dtype=self.dtype).astype(np.float32) / self.max_value
+        
         # Reshape to (samples, channels)
         if self.n_channels == 1:
             return data.reshape(-1, 1)
