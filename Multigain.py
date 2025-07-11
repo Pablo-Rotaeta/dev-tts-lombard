@@ -267,12 +267,16 @@ class SampleProcessor:
     def decibel_increase(self, n_increase):
         return 10 ** (n_increase / 20)
     
-    def amplify(self, sample, channel_idx):
+    def amplify(self, sample):
+        #====== OLD APPROACH ======# 
+        #gain = self.decibel_increase((channel_idx))
+        #amplified = sample * gain
+        if not hasattr(self, '_gains_cache'):
+            db_increases = np.arange(1, len(sample) + 1)
+            self._gains_cache = self.decibel_increase(db_increases)
 
-        gain = self.decibel_increase((channel_idx))
-        amplified = sample * gain
-        
-        return amplified
+        return sample * self._gains_cache
+
     #max(self.min, min(self.max, amplified)) #CLAMPING TAKES MAX and MIN. 
     #is it what we need? amplifying in range?
 
@@ -283,21 +287,18 @@ class SampleProcessor:
         - `clipped`: boolean array indicating which channels are clipped
         """
         #TODO To fix sample swap, wherein it finds the clipped sample and swaps it
-        non_clipped_indices = np.where(~clipped)[0]
-        if non_clipped_indices.size == 0:
-            # All channels clipped: hard clamp and return
-            print("clipping detected")
-            return np.zeros_like(amplified, dtype=amplified.dtype)
+        clipped = np.abs(sample) >= 1
 
-        # Pick the non-clipped channel with the highest gain
-        best_idx = non_clipped_indices[np.argmax([self.channel_gains[i] for i in non_clipped_indices])]
-        replacement_value = amplified[best_idx]
+        if np.sum(clipped) == 0:
+            raise RuntimeError("All channels clipped, cannot recover audio")
+        
+        non_clipped_idx = np.where(non_clipped, np.abs(sample), 0)
+        loudest_channel_idx = np.argmax(non_clipped_idx)
+        loudest_channel_sample = sample[loudest_channel_idx]
 
-        for ch in range(amplified.shape[0]):
-            if clipped[ch]:
-                amplified[ch] = replacement_value
+        sample[np.abs(sample) >= 1] = loudest_channel_sample        
 
-        return amplified
+        return sample
 
     def process_stream(self, sample):
         
@@ -314,37 +315,47 @@ class SampleProcessor:
             else:
                 sample = self.sample_swap(sample)
 
-        for ch in range(self.channels):
-            if self.clipping_detection(sample[ch]):
-                clipped[ch] = True
+        #for ch in range(self.channels):
+        #    if self.clipping_detection(sample[ch]):
+        #        clipped[ch] = True
 
         # 2. If all clipped, discard sample
-        if np.all(clipped):
-            print("clipping detected")
-            raise RuntimeError("all channels are clipped")
+        #if np.all(clipped):
+        #    print("clipping detected")
+        #    raise RuntimeError("all channels are clipped")
 
         # 3. Amplify non-clipped channels
-        for ch in range(self.channels):
-            if not clipped[ch]: #False
-                amplified[ch] = self.amplify(sample[ch], ch + 1)
-            else:
-                amplified[ch] = 0  # Placeholder for now
+        amplified_samples = self.amplify(sample)
+        
+        #====== OLD APPROACH ======# 
+        #for ch in range(self.channels):
+        #    if not clipped[ch]: #False
+        #        amplified[ch] = self.amplify(sample[ch], ch + 1)
+        #    else:
+        #        amplified[ch] = 0  # Placeholder for now
 
         # Now detect clipping AFTER AMPLIFICATION
-        for ch in range(self.channels):
-            if self.clipping_detection(sample[ch]):
-                clipped[ch] = True
+        #for ch in range(self.channels):
+         #   if self.clipping_detection(sample[ch]):
+         #       clipped[ch] = True
 
-        if np.any(clipped):
-            sample = self.replace_clipped_channels(sample, clipped)
+        #if np.any(clipped):
+        #    sample = self.replace_clipped_channels(sample, clipped)
 
         # 4. Replace clipped channels with amplified value of best non-clipped channel
-        if np.any(clipped):
-            amplified = self.replace_clipped_channels(amplified, clipped)
+        #if np.any(clipped):
+        #    amplified = self.replace_clipped_channels(amplified, clipped)
+        
+        if self.clipping_detection(amplified_samples):
+            if len(amplified_samples) == 1:
+                raise RuntimeError("Audio clipping detected on mono-channel after gain was applied. Boosting will distort the audio")
+            else:
+                amplified_samples = self.sample_swap(amplified_samples)
+
 
         # 5. Clamp and output
-        return amplified.astype(sample.dtype)
- 
+       # return amplified.astype(sample.dtype)
+        return amplified_samples
 async def main(audio_file):
     """
     This is just a draft to check, NOT the atual solution
