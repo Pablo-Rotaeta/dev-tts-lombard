@@ -7,6 +7,7 @@ import threading
 import array
 import sys
 import time
+import soundfile as sf
 
 """
 The pattern is: 
@@ -376,28 +377,88 @@ async def main(audio_file):
     """
     This is just a draft to check, NOT the atual solution
     """
+    if output_file is None:
+        output_file = audio_file.replace('.wav', '_processed.wav')
 
     provider = AudioProvider(audio_file, frame_size=1024) #creates a producer
     processor = SampleProcessor(provider.backend.bit_depth, provider.backend.n_channels) 
     
+    #Get info:
+    channels, rate, total = provider.get_audio_info()
+    bit_depth = provider.backend.bit_depth
+
     # Start producer
     producer_task = asyncio.create_task(provider.start())
-    # Simulate consumer
-    consumed = 0
+
+
     start_time = time.time()
+
+    #Processing sample by sample, saving into a buffer processed samples
+
+    buffer_size = 1024
+    buffer = np.zeros((buffer_size, provider.backend.n_channels), dtype=np.float32) #[buffer_size, channels]
+    buffer_index = 0
+
+    # Counters
+    consumed = 0
+    buffers_written = 0
+    first_write = True
+
     async for sample in provider.ringbuffer:
-            #processed_sample = processor.process_stream(sample)
-            consumed += 1
+        processed_sample = processor.process_stream(sample)
+        consumed += 1
+
+        buffer[buffer_index] = processed_sample
+        buffer_index +=1
+
+        if buffer_index == buffer_size:
+            write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, first_write)
+            first_write = False
+            buffers_written += 1
+
+            buffer_index = 0
+
+            if buffers_written % 10 == 0:  # Print progress every 10 buffers
+                print(f"Written {buffers_written} buffers, {consumed} samples processed")
+        
+    if buffer_index > 0:
+            # Write only the filled portion
+            partial_buffer = buffer[:buffer_index]
+            write_buffer_to_file(partial_buffer, output_file, rate, bit_depth, channels, first_write)
+            buffers_written += 1
+            print(f"Final partial buffer written with {buffer_index} samples")
+         
 
     await producer_task
     end_time = time.time()
 
-    channels, rate, total = provider.get_audio_info()
-    print(f"\nConsumed {consumed} samples")
-    print(f"Audio: {channels} channels, {rate} Hz, {total} frames")
+    
+    print(f"\nProcessing completed!")
+    print(f"Input: {audio_file}")
+    print(f"Output: {output_file}")
+    print(f"Consumed {consumed} samples")
+    print(f"Written {buffers_written} buffers")
+    print(f"Audio: {channels} channels, {rate} Hz, {bit_depth} bit")
     print(f"Expected samples: {total * channels}")
     print(f"Processing time: {end_time - start_time:.2f} seconds")
 
+def write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, first_write=False):
+    """
+    Write buffer directly to WAV file
+    """
+    # Convert float32 back to original bit depth
+    if bit_depth == 16:
+        # Scale from [-1, 1] to int16 range
+        audio_data = (buffer * 32767).astype(np.int16)
+
+    if first_write:
+        sf.write(output_file, audio_data, rate, format='WAV', subtype=f'PCM_{bit_depth}') #Create new file and write first buffer
+    else:
+        # Append to existing file
+        with sf.SoundFile(output_file, mode='r+') as f:
+            f.seek(0, sf.SEEK_END)  # Go to end of file
+            f.write(audio_data)
+    
 
 if __name__ == "__main__":
     audio_file = sys.argv[1]
