@@ -261,7 +261,7 @@ class SampleProcessor:
     
     def channel_creation(self, sample):
         #Creates more channels for boosting
-        loudest_amplitude = np.argmax(np.max(np.abs(sample), axis=1)) #need to fix!! [row]
+        loudest_amplitude = np.argmax(np.max(np.abs(sample))) #need to fix!! [row]
         loudest_sample = sample[loudest_amplitude]
 
         req_samples = self.tgt_channels - sample.shape[0]
@@ -298,11 +298,7 @@ class SampleProcessor:
     #is it what we need? amplifying in range?
 
     def sample_swap(self, sample):
-        """
-        Replaces clipped channels in `amplified` array with the best available non-clipped channel.
-        - `amplified`: array of channel values (float32 or int)
-        - `clipped`: boolean array indicating which channels are clipped
-        """
+        
         #TODO To fix sample swap, wherein it finds the clipped sample and swaps it
         clipped = np.abs(sample) >= 1
 
@@ -373,7 +369,7 @@ class SampleProcessor:
         # 5. Clamp and output
        # return amplified.astype(sample.dtype)
         return amplified_samples
-async def main(audio_file):
+async def main(audio_file, output_file = None):
     """
     This is just a draft to check, NOT the atual solution
     """
@@ -396,7 +392,7 @@ async def main(audio_file):
     #Processing sample by sample, saving into a buffer processed samples
 
     buffer_size = 1024
-    buffer = np.zeros((buffer_size, provider.backend.n_channels), dtype=np.float32) #[buffer_size, channels]
+    buffer = np.zeros((buffer_size, processor.tgt_channels), dtype=np.float32) #[buffer_size, channels]
     buffer_index = 0
 
     # Counters
