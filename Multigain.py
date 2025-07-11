@@ -261,8 +261,8 @@ class SampleProcessor:
         self.max = 2**(self.bit_depth - 1) - 1
         self.min = -2**(self.bit_depth - 1)
     
-    def clipping_detection(self, value):
-        return value >= self.max or value <= self.min
+    def clipping_detection(self, sample):
+        return np.max(sample) >= self.max or np.min(sample) <= self.min
     
     def decibel_increase(self, n_increase):
         return 10 ** (n_increase / 20)
@@ -276,12 +276,13 @@ class SampleProcessor:
     #max(self.min, min(self.max, amplified)) #CLAMPING TAKES MAX and MIN. 
     #is it what we need? amplifying in range?
 
-    def replace_clipped_channels(self, amplified, clipped):
+    def sample_swap(self, sample):
         """
         Replaces clipped channels in `amplified` array with the best available non-clipped channel.
         - `amplified`: array of channel values (float32 or int)
         - `clipped`: boolean array indicating which channels are clipped
         """
+        #TODO To fix sample swap, wherein it finds the clipped sample and swaps it
         non_clipped_indices = np.where(~clipped)[0]
         if non_clipped_indices.size == 0:
             # All channels clipped: hard clamp and return
@@ -308,7 +309,10 @@ class SampleProcessor:
         
         # 1. Detect clipped channels before amplification
         if self.clipping_detection(sample):
-            pass
+            if len(sample) == 1:
+                raise RuntimeError("Audio clipping detected on mono-channel before any gain was applied. Boosting will further distort the audio")
+            else:
+                sample = self.sample_swap(sample)
 
         for ch in range(self.channels):
             if self.clipping_detection(sample[ch]):
