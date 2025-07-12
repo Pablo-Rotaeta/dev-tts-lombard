@@ -302,8 +302,10 @@ class SampleProcessor:
         #TODO To fix sample swap, wherein it finds the clipped sample and swaps it
         clipped = np.abs(sample) >= 1
 
-        if np.sum(clipped) == 0:
+        if np.sum(clipped) > 5:
             raise RuntimeError("All channels clipped, cannot recover audio")
+        
+        non_clipped = ~clipped
         
         non_clipped_idx = np.where(non_clipped, np.abs(sample), 0)
         loudest_channel_idx = np.argmax(non_clipped_idx)
