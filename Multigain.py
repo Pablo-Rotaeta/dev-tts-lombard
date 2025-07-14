@@ -140,7 +140,8 @@ class RingBuffer:
             self.write_pos = (self.write_pos + 1) % self.frame_size
             self.size += 1
             self.not_empty.notify()
-
+    def peek(self):
+        return self.ring[self.read_pos]
 
     async def dequeue(self):
         async with self.not_empty:
@@ -403,28 +404,30 @@ async def main(audio_file, output_file = None):
     first_write = True
 
     async for sample in provider.ringbuffer:
+        next_sampe = provider.ringbuffer.peek()
         processed_sample = processor.process_stream(sample)
         consumed += 1
 
-        buffer[buffer_index] = processed_sample
-        buffer_index +=1
 
-        if buffer_index == buffer_size:
-            write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, first_write)
-            first_write = False
-            buffers_written += 1
+        #buffer[buffer_index] = processed_sample
+        #buffer_index +=1
 
-            buffer_index = 0
+       # if buffer_index == buffer_size:
+        #    write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, first_write)
+        #    first_write = False
+        #    buffers_written += 1
 
-            if buffers_written % 10 == 0:  # Print progress every 10 buffers
-                print(f"Written {buffers_written} buffers, {consumed} samples processed")
+        #    buffer_index = 0
+
+         #   if buffers_written % 10 == 0:  # Print progress every 10 buffers
+          #      print(f"Written {buffers_written} buffers, {consumed} samples processed")
         
-    if buffer_index > 0:
+   # if buffer_index > 0:
             # Write only the filled portion
-            partial_buffer = buffer[:buffer_index]
-            write_buffer_to_file(partial_buffer, output_file, rate, bit_depth, channels, first_write)
-            buffers_written += 1
-            print(f"Final partial buffer written with {buffer_index} samples")
+    #        partial_buffer = buffer[:buffer_index]
+     #       write_buffer_to_file(partial_buffer, output_file, rate, bit_depth, channels, first_write)
+      #      buffers_written += 1
+       #     print(f"Final partial buffer written with {buffer_index} samples")
          
 
     await producer_task
