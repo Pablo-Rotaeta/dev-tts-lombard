@@ -258,8 +258,8 @@ class SampleProcessor:
         #    gain_db = 1 + i  
         #    self.channel_gains.append(self.decibel_increase(n_increase=gain_db))
 
-        self.clipping_limits()
-    
+        self.overfill_limits()
+
     def channel_creation(self, sample):
         #Creates more channels for boosting
         loudest_amplitude = np.argmax(np.max(np.abs(sample))) #need to fix!! [row]
@@ -274,17 +274,17 @@ class SampleProcessor:
 
         cloned_array = np.array(cloned_samples)
         return np.concatenate([sample, cloned_array], axis=0) #[0.2 , 0.3, 1, 1, 1]
-    
-    def clipping_limits(self):
+
+    def overfill_limits(self):
         self.max = 2**(self.bit_depth - 1) - 1
         self.min = -2**(self.bit_depth - 1)
-    
-    def clipping_detection(self, sample):
+
+    def overfill_detection(self, sample):
         return np.max(sample) >= self.max or np.min(sample) <= self.min
-    
+
     def decibel_increase(self, n_increase):
         return 10 ** (n_increase / 20)
-    
+
     def amplify(self, sample):
         #====== OLD APPROACH ======# 
         #gain = self.decibel_increase((channel_idx))
@@ -299,15 +299,15 @@ class SampleProcessor:
     #is it what we need? amplifying in range?
 
     def sample_swap(self, sample):
-        
+
         #TODO To fix sample swap, wherein it finds the clipped sample and swaps it
         clipped = np.abs(sample) >= 1
 
         if np.sum(clipped) > 5:
             raise RuntimeError("All channels clipped, cannot recover audio")
-        
+
         non_clipped = ~clipped
-        
+
         non_clipped_idx = np.where(non_clipped, np.abs(sample), 0)
         loudest_channel_idx = np.argmax(non_clipped_idx)
         loudest_channel_sample = sample[loudest_channel_idx]
@@ -315,17 +315,21 @@ class SampleProcessor:
         sample[np.abs(sample) >= 1] = loudest_channel_sample        
 
         return sample
+    
+    def clipping_detection(self, previous_sample, sample, next_sample):
+        return np.any(sample == previous_sample) or np.any(sample == next_sample)
 
-    def process_stream(self, sample):
-        
+
+    def process_stream(self, sample, previous_sample, next_sample):
+
         if len(sample) < self.tgt_channels:
             sample = self.channel_creation(sample)
 
         #amplified = np.zeros_like(sample, dtype=np.float32)
         clipped = np.zeros(self.channels, dtype=bool)
-        
+
         # 1. Detect clipped channels before amplification
-        if self.clipping_detection(sample):
+        if self.clipping_detection(previous_sample, sample, next_sample):
             if len(sample) == 1:
                 raise RuntimeError("Audio clipping detected on mono-channel before any gain was applied. Boosting will further distort the audio")
             else:
@@ -342,7 +346,7 @@ class SampleProcessor:
 
         # 3. Amplify non-clipped channels
         amplified_samples = self.amplify(sample)
-        
+
         #====== OLD APPROACH ======# 
         #for ch in range(self.channels):
         #    if not clipped[ch]: #False
@@ -361,8 +365,8 @@ class SampleProcessor:
         # 4. Replace clipped channels with amplified value of best non-clipped channel
         #if np.any(clipped):
         #    amplified = self.replace_clipped_channels(amplified, clipped)
-        
-        if self.clipping_detection(amplified_samples):
+
+        if self.overfill_detection(amplified_samples):
             if len(amplified_samples) == 1:
                 raise RuntimeError("Audio clipping detected on mono-channel after gain was applied. Boosting will distort the audio")
             else:
@@ -372,6 +376,8 @@ class SampleProcessor:
         # 5. Clamp and output
        # return amplified.astype(sample.dtype)
         return amplified_samples
+
+
 async def main(audio_file, output_file = None):
     """
     This is just a draft to check, NOT the atual solution
@@ -381,7 +387,7 @@ async def main(audio_file, output_file = None):
 
     provider = AudioProvider(audio_file, frame_size=1024) #creates a producer
     processor = SampleProcessor(provider.backend.bit_depth, provider.backend.n_channels) 
-    
+    ringbuffer = provider.ringbuffer
     #Get info:
     channels, rate, total = provider.get_audio_info()
     bit_depth = provider.backend.bit_depth
@@ -402,32 +408,37 @@ async def main(audio_file, output_file = None):
     consumed = 0
     buffers_written = 0
     first_write = True
+    
+    #previous_sample = await ringbuffer.__anext__()
+    previous_sample = None
 
-    async for sample in provider.ringbuffer:
-        next_sampe = provider.ringbuffer.peek()
-        processed_sample = processor.process_stream(sample)
-        consumed += 1
-
-
-        #buffer[buffer_index] = processed_sample
-        #buffer_index +=1
-
-       # if buffer_index == buffer_size:
-        #    write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, first_write)
-        #    first_write = False
-        #    buffers_written += 1
-
-        #    buffer_index = 0
-
-         #   if buffers_written % 10 == 0:  # Print progress every 10 buffers
-          #      print(f"Written {buffers_written} buffers, {consumed} samples processed")
+    async for sample in ringbuffer:
         
-   # if buffer_index > 0:
+        next_sample = provider.ringbuffer.peek()
+        processed_sample = processor.process_stream(sample, previous_sample, next_sample)
+        previous_sample = sample
+        consumed += 1
+        
+
+        buffer[buffer_index] = processed_sample
+        buffer_index +=1
+
+        if buffer_index == buffer_size:
+            write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, first_write)
+            first_write = False
+            buffers_written += 1
+
+            buffer_index = 0
+
+            #if buffers_written % 10 == 0:  # Print progress every 10 buffers
+               # print(f"Written {buffers_written} buffers, {consumed} samples processed")
+        
+    if buffer_index > 0:
             # Write only the filled portion
-    #        partial_buffer = buffer[:buffer_index]
-     #       write_buffer_to_file(partial_buffer, output_file, rate, bit_depth, channels, first_write)
-      #      buffers_written += 1
-       #     print(f"Final partial buffer written with {buffer_index} samples")
+            partial_buffer = buffer[:buffer_index]
+            write_buffer_to_file(partial_buffer, output_file, rate, bit_depth, channels, first_write)
+            buffers_written += 1
+            print(f"Final partial buffer written with {buffer_index} samples")
          
 
     await producer_task
