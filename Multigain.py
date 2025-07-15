@@ -844,7 +844,6 @@ async def main() -> None:
             )
 
     args = parser.parse_args()
-    print(args)
     if args.output_file is None:
         args.output_file = args.filename.replace('.wav', '_processed.wav')
 
