@@ -1,0 +1,308 @@
+include::./attributes/config.adoc[]
+= Architecture: AudioProvider, FrameRingBuffer, FrameProcessor
+:author_1:         Jens Edlund
+:email_1:          edlund@speech.kth.se
+:firstname_1:      Jens
+:lastname_1:       Edlund
+:authorinitials_1: JE
+:revnumber:        {repoversion}
+:revdate:          2025-07-07
+:revremark:        First draft
+:description: Defines the core class architecture for incremental audio processing
+:keywords: audio provider, ring buffer, signal processing, architecture, design pattern
+
+This document defines the initial committed architecture for
+incremental frame-wise audio processing within
+the {voc-sbtal} framework.
+It separates responsibilities cleanly into three cooperating classes:
+`AudioProvider`, `FrameRingBuffer`, and `FrameProcessor`.
+
+== Goals
+
+* Preserve bit-exact audio frame data throughout processing.
+* Avoid unnecessary coupling between components.
+* Support both `numpy`- and `array.array`-based internal buffers.
+* Ensure compatibility with asynchronous
+(e.g. MQTT) control flow.
+* Enable isolated development, testing, and extension.
+
+== Core pattern
+
+[graphviz,arch,png]
+----
+digraph G {
+  AudioProvider -> FrameRingBuffer -> SampleProcessor;
+}
+----
+
+[NOTE]
+====
+The `FrameRingBuffer` is designed to be updated
+frame by frame by the `AudioProvider`, while
+the `SampleProcessor` has read access to the entire buffer contents.
+
+If a `SampleProcessor` needs to compute over multiple frames
+(e.g., moving averages, windowed statistics, or overlapping features),
+it can do so incrementally using only the most recent sample and its own internal state.
+It does __not__ need to explicitly look back into the ring.
+
+However, the ring buffer must still be large enough to accommodate
+the longest temporal context required by any processing module, to allow for optional look-back or validation logic.
+This keeps the ring minimal and bounded while enabling
+both stateless and stateful processing designs.
+====
+
+
+=== AudioProvider
+
+* Reads raw audio samples from file or stream using
+a pluggable backend.
+* Supports multiple formats
+(initially only WAV via the stdlib `wave` module).
+* Maintains bit depth and sample format;
+no float conversion unless configured.
+* Pushes fixed-size frames into the `FrameRingBuffer`.
+* May run in an `asyncio.to_thread()` context for
+non-blocking integration.
+* Owns the `dtype` used in the buffer.
+
+=== FrameRingBuffer
+
+* Stores fixed-size frames using either
+`numpy.ndarray` or `array.array`.
+* Acts as a tightly controlled FIFO with configurable
+frame and buffer size.
+* Tracks read and write positions independently.
+* Supports non-blocking `push()` and `try_read()` access.
+* Does not know or care where frames come from or samples go to.
+* Validates frame dtype and shape.
+* May support optional metadata introspection.
+
+=== SampleProcessor
+
+* Pulls samples from the `FrameRingBuffer` and
+applies transformation logic.
+* Never interacts with the `AudioProvider` directly.
+* Responsible for operations such as
+clipping detection, amplification, or transformation.
+* Operates either synchronously or within
+an asyncio-aware loop.
+* Can be extended to emit metadata or
+control signals if needed.
+* Optional: may be permitted to access the entire frame,
+but this really should rarely be needed.
+
+== Orchestration
+
+A controller or main loop is responsible for
+instantiating and connecting components:
+
+WARNING: This code is to be seen as pseudocode; it has not been tested
+
+.Untested example code
+[source,python]
+----
+async def main():
+    buffer = FrameRingBuffer(frame_size=1024, max_frames=128, dtype=np.int16)
+    audio = AudioProvider("input.wav", 1024, buffer)
+    processor = SampleProcessor(buffer)
+
+    asyncio.create_task(audio.start())
+
+    while True:
+        processor.process()
+        await asyncio.sleep(0.001)
+----
+
+== Interaction constraints
+
+* `AudioProvider` must not know about downstream consumers.
+* `SampleProcessor` must not know about
+audio backends or file format.
+* All data flow passes through the ring buffer.
+* The ring buffer mediates
+dtype, frame size, and frame ownership.
+
+== Status
+
+This pattern is now the committed baseline for
+further implementation and extension.
+More specific API and buffer variants will follow.
+
+
+== Incremental calculations (tutorial)
+
+=== Incremental metrics for frame-wise processing
+
+This section defines
+common frame-level metrics as used in incremental processing.
+Each metric is shown in two forms:
+
+Cumulative form::
+Updates a running total without storing previous frames.
+Moving-window form::
+Computes the same metric over the last N frames.
+
+
+.Acerages and sums
+====
+
+.Cumulative average and sum
+Let stem:[Cₜ] be the cumulative count of all observations up to and including stem:[t].
+
+Let stem:[μₜ] be the cumulative average up to time stem:[t]:
+
+stem:[μₜ = μₜ₋₁ + (xₜ − μₜ₋₁) / Cₜ]
+
+The cumulative sum stem:[Sₜ] at time stem:[t] is:
+
+stem:[Sₜ = μₜ * Cₜ]
+
+.Moving average and sum
+Let stem:[N] be the fixed window size.
+Let stem:[μₜ⁽ᴺ⁾] be the moving average over
+the last stem:[N] frames at time stem:[t].
+
+Assuming both the new value stem:[xₜ] and
+the outgoing value stem:[x_{t−N}] are available,
+the moving average can be updated incrementally as:
+
+stem:[μₜ⁽ᴺ⁾ = μₜ₋₁⁽ᴺ⁾ + (xₜ − x_{t−N}) / N]
+
+The corresponding moving sum stem:[Sₜ⁽ᴺ⁾] at time stem:[t] is:
+
+stem:[Sₜ⁽ᴺ⁾ = μₜ⁽ᴺ⁾ * N]
+
+.Exponential moving average and pseudo-sum
+[NOTE]
+=====
+The EMA at time stem:[t] is defined as:
+
+stem:[μₜ^α = (1 − α) ⋅ μₜ₋₁^α + α ⋅ xₜ]
+
+Where:
+
+stem:[xₜ] is the new observation at time stem:[t]
+
+stem:[α ∈ (0,1]] is the smoothing factor
+
+EMA is equivalent to a weighted sum of all past values, with exponentially decaying weights:
+
+stem:[
+μₜ^α = α ⋅ xₜ + α(1 − α) ⋅ xₜ₋₁ + α(1 − α)^2 ⋅ xₜ₋₂ + …
+]
+
+This gives more weight to recent observations, and the influence of older values decays geometrically.
+
+EMA is often interpreted as having a memory of about:
+
+stem:[Cₜ^* ≈ 1 / α]
+
+This means:
+
+A small stem:[α] → long memory (slower to adapt)
+
+A large stem:[α] → short memory (faster to adapt)
+
+So stem:[1 / α] acts like a pseudo-count or effective sample size.
+=====
+
+Let stem:[μₜ^α] be the exponential moving average (EMA) at time stem:[t],
+with smoothing factor stem:[α] such that stem:[0 < α ≤ 1].
+
+The EMA is updated incrementally as:
+
+stem:[μₜ^α = (1 − α) ⋅ μₜ₋₁^α + α ⋅ xₜ]
+
+Unlike the cumulative or moving average, EMA does not have a fixed count.
+However, a pseudo-sum stem:[Sₜ^α] can be defined as:
+
+stem:[Sₜ^α = μₜ^α ⋅ Cₜ^*]
+
+where stem:[Cₜ^*] is a notional effective sample size,
+e.g., stem:[Cₜ^* = 1 / α] for normalised interpretation.
+====
+
+.Standard deviation and variance
+====
+
+.Cumulative variance and standard deviation
+Let stem:[xₜ] be the observation at time stem:[t].
+Let stem:[Cₜ] be the cumulative count, and stem:[μₜ] the cumulative average.
+
+Let stem:[M₂ₜ] be the second moment accumulator at time stem:[t], defined recursively as:
+
+stem:[M₂ₜ = M₂ₜ₋₁ + (xₜ − μₜ₋₁) ⋅ (xₜ − μₜ)]
+
+Then the cumulative **variance** is:
+
+stem:[σ²ₜ = M₂ₜ / Cₜ]
+
+and the cumulative **standard deviation** is:
+
+stem:[σₜ = sqrt(σ²ₜ)]
+
+This is numerically stable and efficient (Welford’s method).
+
+.Moving variance and standard deviation over N frames
+Let stem:[μₜ⁽ᴺ⁾] be the moving average over the last stem:[N] values.
+Let stem:[σ²ₜ⁽ᴺ⁾] be the variance over that same window.
+
+The moving variance can be updated incrementally if both stem:[xₜ] and stem:[x_{t−N}] are known,
+but typically requires maintaining a rolling buffer of values:
+
+stem:[σ²ₜ⁽ᴺ⁾ = (1 / N) ∑_{i=t−N+1}^t (xᵢ − μₜ⁽ᴺ⁾)²]
+
+The standard deviation is:
+
+stem:[σₜ⁽ᴺ⁾ = sqrt(σ²ₜ⁽ᴺ⁾)]
+
+.Exponential moving variance and standard deviation
+Let stem:[μₜ^α] be the exponential moving average.
+Let stem:[Vₜ^α] be the exponentially weighted second moment accumulator:
+
+stem:[Vₜ^α = (1 − α) ⋅ Vₜ₋₁^α + α ⋅ (xₜ − μₜ^α)²]
+
+Then the exponential moving **variance** is:
+
+stem:[σ²ₜ^α = Vₜ^α]
+
+and the corresponding **standard deviation**:
+
+stem:[σₜ^α = sqrt(σ²ₜ^α)]
+
+Note: the EMA and variance must be updated together, as they are interdependent.
+====
+
+.Minima and maxima
+====
+
+IMPORTANT: There's no need to  keep track if minmax if
+we're only looking for values that exceed a threshold -
+just investigate the (abs of the) current value.
+
+.Cumulative min and max
+Let stem:[xₜ] be the observation at time stem:[t].
+Let stem:[minₜ] and stem:[maxₜ] be the cumulative minimum and maximum up to time stem:[t].
+
+They are updated incrementally as:
+
+stem:[minₜ = min(minₜ₋₁, xₜ)]
+stem:[maxₜ = max(maxₜ₋₁, xₜ)]
+
+.Moving min and max over N frames
+To compute min or max over the last stem:[N] values at time stem:[t],
+you must retain a buffer of the last stem:[N] values and compute:
+
+stem:[minₜ⁽ᴺ⁾ = min(x_{t−N+1}, …, xₜ)]
+stem:[maxₜ⁽ᴺ⁾ = max(x_{t−N+1}, …, xₜ)]
+
+Efficient computation requires a queue or deque to evict stale values and
+maintain a current min/max (e.g., monotonic queue techniques).
+
+#TODO: Pick and describe a queueing method.#
+
+====
+
+
+

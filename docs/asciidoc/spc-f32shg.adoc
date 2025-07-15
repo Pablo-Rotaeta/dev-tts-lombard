@@ -1,0 +1,94 @@
+include::./attributes/config.adoc[]
+= Specification: F32SHG, a float32 audio format with binary gain and reserved headroom for safe, high-precision DSP
+:author_1:         Jens Edlund
+:email_1:          edlund@speech.kth.se
+:firstname_1:      Jens
+:lastname_1:       Edlund
+:authorinitials_1: JE
+:revnumber:        {repoversion}
+:revdate:          2025-07-08
+:revremark:        Initial draft
+:description: How to trade float32 dynamic range for precision in audio signal processing while maintaining safety under overflow.
+:keywords: float32, scaling, gain, headroom, precision, DSP
+
+{voc-sbtal} uses
+a custom internal audio representation called `F32SHG`
+(float32 signal + headroom + gain).
+It is designed for high-precision digital signal processing (DSP), using
+reversible binary scaling to trade
+excess dynamic range for increased numerical resolution, while
+maintaining strict safety against overflow.
+`F32SHG` is not a new storage format, but
+a reinterpretation of standard float32 audio, augmented with
+a sidecar gain value that controls the scaling.
+This means `F32SHG` signals can be
+stored, transmitted, and buffered using
+any system or file format that supports float32 streams.
+Conversion between `F32SHG` and standard float32 audio is
+fully reversible,
+incremental (sample-by-sample), and
+computationally cheap.
+A companion format, `F64SHG`, is also defined for use in
+calculations requiring extremely high numerical precision.
+
+== Background
+
+The `float32` format provides far more dynamic range than most
+audio signal processing tasks require:
+approximately 150 dB in total.
+However, only a small fraction of that range is used in typical
+audio signals.
+
+The interval `[-1.0, 1.0]`, often considered
+the nominal “safe” range for float audio,
+occupies just the top 48 dB of float32’s dynamic range.
+In float64, this disparity is even more extreme:
+`[-1.0, 1.0]` still represents 48 dB,
+but now out of a theoretical ~1200 dB range.
+
+This excess can be used strategically.
+In particular,
+we can trade dynamic range for numerical precision by
+scaling the signal upward in a reversible, binary-safe way.
+
+By applying a binary gain (i.e., stem:[×2ⁿ]),
+we shift the exponent and expose more of the 24-bit mantissa to
+the significant parts of the signal.
+This allows much finer numerical resolution where it matters,
+for example, during
+smoothing, clipping correction, or difference operations.
+The scaled signal can then be downscaled back to
+its original range after processing.
+
+.Properties of F32SHG scaling
+[horizontal]
+Fast::
+Scaling and descaling involve only a single multiplication by
+a binary factor (`2^n`),
+optimised by most compilers and DSP hardware.
+Lossless::
+Binary scaling preserves all bits in the mantissa,
+with no rounding or quantisation error as long as
+the final result stays within range.
+Safe::
+The only constraint is that
+the product of signal, gain, and processing overshoot must
+stay within float32’s finite dynamic range (`2^128`).
+No risk of gradual saturation or distortion as
+in fixed-point or clipped float.
+Reversible::
+The original signal can be recovered bit-for-bit
+(when applicable), or consistently descaled for output,
+using the inverse gain factor (`2^−n`).
+Precision-enhancing::
+The shift in exponent moves more of the mantissa into use, increasing the numerical resolution of small variations, particularly useful for difference, residual, and smoothing operations.
+Composable::
+Multiple processing stages can operate in
+the same scaled domain,
+as long as headroom is reserved conservatively.
+
+The scaling uses a `sidecar` to record the gain factor, and
+can provide at most extra granularity of < 100 % by
+sacrificing some of the headroom provided by
+values outside the range `[-1.0, 1.0]`.
+
