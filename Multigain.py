@@ -711,7 +711,7 @@ class SampleProcessor:
         Detect clipping artifacts using temporal analysis.
         
         This method implements sophisticated clipping detection by checking
-        if sample exceeds amplitude limits and analyzing the current
+        if sample exceeds amplitude limits [-1; 1] and analyzing the current
         sample in the context of its temporal neighbors. 
         
         Args:
@@ -723,7 +723,7 @@ class SampleProcessor:
             bool: True if clipping is detected, False otherwise
             
         """
-        clipped = np.max(sample) >= self.max or np.min(sample) <= self.min
+        clipped = np.max(sample) >= 1 or np.min(sample) <= -1
         repeated = np.any(sample == previous_sample) or np.any(sample == next_sample)
         return clipped and repeated
 
@@ -772,7 +772,7 @@ async def main() -> None:
     
     This function coordinates the audio processing workflow by setting up the producer,
     processor, and consumer components, then managing the sample-by-sample processing
-    with buffered output writing. 
+    with buffered output writing. All parameters are obtained from command-line arguments.
     
     Processing Architecture:
     Audio File → WaveBackend → AudioProvider → RingBuffer → SampleProcessor → Output Buffer → WAV File
@@ -782,16 +782,20 @@ async def main() -> None:
     3. Processed samples are collected in output buffers
     4. Buffers are written to disk when full or at completion
     
-    Args:
-        audio_file (str): Path to the input audio file (must be WAV format)
-        output_file (str, optional): Path for the output file. If None, generates
-                                   filename by appending '_processed' to input filename.
-                                   Defaults to None.
+    Command-line Arguments:
+        -f, --filename (required): Path to the input audio file (must be WAV format)
+        -b, --bit_depth (required): The bit depth of the provided file
+        -t, --output_file (optional): Path for the output file. If not provided, generates
+                                     filename by appending '_processed' to input filename.
+        -tc, --tgt_channels (optional): The desired amount of channels. If not provided,
+                                       uses the same number of channels as input file.
+        -db, --decibel (optional): The dB increase per channel. Defaults to 1.
         
     Raises:
         FileNotFoundError: If the input audio file doesn't exist
         ValueError: If bit depth mismatch between file and command line arguments
         RuntimeError: If clipping detection fails or audio processing encounters errors
+        AssertionError: If provided bit depth doesn't match file bit depth
     """
 
  
@@ -907,8 +911,8 @@ async def main() -> None:
 
     
     print(f"\nProcessing completed!")
-    print(f"Input: {audio_file}")
-    print(f"Output: {output_file}")
+    print(f"Input: {args.filename}")
+    print(f"Output: {args.output_file}")
     print(f"Consumed {consumed} samples")
     print(f"Written {buffers_written} buffers")
     print(f"Audio: {channels} channels, {rate} Hz, {bit_depth} bit")
