@@ -27,7 +27,7 @@ class WaveBackend:
     A wrapper around Python's wave module that reads audio files frame by frame.
     
     This class provides low-level audio file reading with automatic data type conversion. 
-    It reads raw audio data and converts it to not normalized float32 format suitable for downstream processing.
+    It reads raw audio data and converts it to normalized float32 format suitable for downstream processing.
     
     Key Features:
     - Frame-by-frame audio reading
@@ -37,9 +37,10 @@ class WaveBackend:
     
     Assumptions:
     - Currently optimized for 16-bit audio input
-    - Output is always float32 without normalization
-    - All audio data is loaded into memory frame by frame
+    - Output is float32, scaled based on bit depth (e.g., divided by 32768 for 16-bit)
+    - No peak normalization is applied (i.e., values may not span full [-1.0, 1.0] range)
     - Each frame contains a specified number of samples
+    - All audio data is loaded and processed in chunks (frames)
     
     Attributes:
         frame_size (int): Number of samples to read at once
@@ -156,7 +157,7 @@ class WaveBackend:
         Process:
             1. Read raw audio data using wave.readframes()
             2. Convert to appropriate NumPy data type
-            3. Scale to float32 range
+            3. Scale to float32 range using bit depth
             4. Reshape to (samples, channels) format
         """
 
@@ -690,7 +691,6 @@ class SampleProcessor:
             RuntimeError: If all channels are clipped (recovery impossible)
         """
 
-        #TODO To fix sample swap, wherein it finds the clipped sample and swaps it
         clipped = np.abs(sample) >= 1
 
         if np.sum(clipped) > 5:
