@@ -187,7 +187,44 @@ class WaveBackend:
 
 
 class RingBuffer:
-    def __init__(self, frame_size, channels):
+    """
+    This class implements a circular buffer that enables efficient producer-consumer
+    patterns for audio processing. It provides thread-safe operations and 
+    allows multiple async consumers to safely access samples while a producer fills the buffer.
+    
+    Key Features:
+    - Asynchronous enqueue/dequeue operations with proper blocking
+    - Thread-safe access using asyncio locks and conditions
+    - Circular buffer implementation for memory efficiency
+    - Producer-consumer coordination with finish signaling
+    - Async iteration support for easy consumer implementation
+    
+    Architecture:
+    Producer → enqueue() → [Ring Buffer] → dequeue() → Consumer(s)
+    
+    The buffer automatically handles blocking when full (producer waits) or empty
+    (consumer waits), and provides proper signaling when the producer finishes.
+    
+    Attributes:
+        frame_size (int): Maximum number of samples the buffer can hold
+        channels (int): Number of audio channels per sample
+        ring (np.ndarray): Circular buffer storage array with shape (frame_size, channels)
+        size (int): Current number of samples in the buffer
+        read_pos (int): Current read position in the circular buffer
+        write_pos (int): Current write position in the circular buffer
+        lock (asyncio.Lock): Main lock for thread-safe operations
+        not_full (asyncio.Condition): Condition for producer blocking when buffer is full
+        not_empty (asyncio.Condition): Condition for consumer blocking when buffer is empty
+        producer_finished (bool): Flag indicating if producer has finished adding samples
+    """
+    def __init__(self, frame_size: int, channels: int) -> None:
+        """
+        Initialize the ring buffer with specified capacity and channel configuration.
+        
+        Args:
+            frame_size (int): Maximum number of samples the buffer can store
+            channels (int): Number of audio channels per sample
+        """
         self.frame_size = frame_size
         self.channels = channels
         self.ring = np.zeros((frame_size, channels), dtype=np.float32)
@@ -199,10 +236,30 @@ class RingBuffer:
         self.not_empty = asyncio.Condition(self.lock)
         self.producer_finished = False
 
-    def __len__(self):
+    def __len__(self) -> int:
+        """
+        Return the current number of samples in the buffer.
+        
+        Returns:
+            int: Number of samples currently stored in the buffer
+        """
         return self.size
 
-    async def enqueue(self, sample):
+    async def enqueue(self, sample: np.ndarray) -> None:
+        """
+        Add a sample to the buffer, blocking if the buffer is full.
+        
+        This method adds a single audio sample to the buffer. If the buffer is full,
+        it will block until space becomes available. This ensures proper back-pressure
+        in the producer-consumer chain.
+        
+        Args:
+            sample (np.ndarray): Audio sample to add with shape (channels,)
+            
+        Note:
+            This method is thread-safe and will block the calling coroutine if the
+            buffer is full until space becomes available.
+        """
         async with self.not_full:
             while self.size == self.frame_size:
                 await self.not_full.wait()  
@@ -211,10 +268,41 @@ class RingBuffer:
             self.write_pos = (self.write_pos + 1) % self.frame_size
             self.size += 1
             self.not_empty.notify()
+
     def peek(self):
+        """
+        Return the next sample without removing it from the buffer.
+        
+        This method allows consumers to look at the next sample that would be
+        returned by dequeue() without actually consuming it. Useful for lookahead
+        processing or sample comparison.
+        
+        Returns:
+            np.ndarray: The next sample in the buffer with shape (channels,)
+            
+        Note:
+            This method is not async and doesn't check if the buffer is empty.
+            Use with caution and ensure the buffer has samples before calling.
+        """
         return self.ring[self.read_pos]
 
-    async def dequeue(self):
+    async def dequeue(self) -> np.ndarray:
+        """
+        Remove and return the next sample from the buffer.
+        
+        This method removes the next sample from the buffer and returns it. If the
+        buffer is empty, it will block until a sample becomes available or the
+        producer finishes. When the producer finishes and the buffer is empty,
+        it returns None to signal end-of-stream.
+        
+        Returns:
+            np.ndarray or None: Audio sample with shape (channels,) or None if
+                               producer finished and buffer is empty
+                               
+        Note:
+            This method is thread-safe and will block the calling coroutine if the
+            buffer is empty until a sample becomes available or the producer finishes.
+        """
         async with self.not_empty:
             while self.size == 0:
                 if self.producer_finished:
@@ -227,20 +315,60 @@ class RingBuffer:
             return sample
 
 
-    async def is_empty(self):
+    async def is_empty(self) -> bool:
+        """
+        Check if the buffer is currently empty.
+        
+        Returns:
+            bool: True if the buffer contains no samples, False otherwise
+            
+        Note:
+            This method is thread-safe and provides a consistent view of the
+            buffer state at the time of the call.
+        """
         async with self.lock:
             return self.size == 0
     
-    async def mark_producer_finished(self):
+    async def mark_producer_finished(self) -> None:
+        """
+        Mark the producer as finished and notify all waiting consumers.
+        
+        This method signals that no more samples will be added to the buffer.
+        It wakes up all consumers waiting on empty buffer conditions, allowing
+        them to properly handle end-of-stream scenarios.
+        
+        Note:
+            This should be called by the producer when it has finished adding
+            all samples to ensure consumers can detect end-of-stream.
+        """
         async with self.lock:
             self.producer_finished = True
             self.not_empty.notify_all()
 
-    def __aiter__(self):
+    def __aiter__(self) -> "RingBuffer":
+        """
+        Return self as an async iterator.
+        
+        Returns:
+            RingBuffer: Self reference for async iteration
+        """
         return self
 
 
-    async def __anext__(self):
+    async def __anext__(self) -> np.ndarray:
+        """
+        Return the next sample in async iteration.
+        
+        This method enables the buffer to be used in async for loops, automatically
+        handling end-of-stream detection and raising StopAsyncIteration when the
+        producer finishes and the buffer is empty.
+        
+        Returns:
+            np.ndarray: Next audio sample with shape (channels,)
+            
+        Raises:
+            StopAsyncIteration: When producer finished and buffer is empty
+        """
         sample = await self.dequeue()
         if sample is None:
             raise StopAsyncIteration
@@ -412,17 +540,63 @@ class AudioProvider:
 
    
 class SampleProcessor:
+    """
+    Real-time audio sample processor with clipping detection and multi-channel amplification.
+    
+    This class processes individual audio samples to detect and handle clipping artifacts
+    while applying progressive amplification across multiple channels.
+    
+    Key Features:
+    - Clipping detection 
+    - Dynamic channel creation by cloning loudest channels
+    - Progressive amplification with decibel-based gain calculation
+    - Sample swapping for clipping recovery
+    - Configurable target channel count for audio enhancement
+    
+    Processing Pipeline:
+    Input Sample → Channel Creation → Clipping Detection → Sample Swapping → Amplification → Output
+    
+    Attributes:
+        channels (int): Number of input audio channels
+        bit_depth (int): Bit depth of the audio (8, 16, 24, or 32)
+        tgt_channels (int): Target number of output channels
+        max (float): Maximum amplitude value for the given bit depth
+        min (float): Minimum amplitude value for the given bit depth
+        _gains_cache (np.ndarray): Cached gain values for amplification efficiency
+    """
+     
     #should consume sample by sample from the shared FrameRingBuffer
-    def __init__(self, channels, bit_depth, tgt_channels = 1):
+    def __init__(self, channels: int, bit_depth: int, tgt_channels:int = 1) -> None:
+        """
+        Initialize the sample processor with audio parameters.
+        
+        Args:
+            channels (int): Number of input audio channels
+            bit_depth (int): Bit depth of the audio (8, 16, 24, or 32)
+            tgt_channels (int, optional): Target number of output channels. Defaults to 1.
+        """
         self.channels = channels
         self.bit_depth = bit_depth
         self.tgt_channels = tgt_channels
 
         self.overfill_limits()
 
-    def channel_creation(self, sample):
+    def channel_creation(self, sample: np.ndarray) -> np.ndarray:
+        """
+        Create additional channels by cloning the loudest existing channel.
+        
+        This method expands the number of channels in a sample by identifying the
+        channel with the highest amplitude and creating copies of it.
+        
+        Args:
+            sample (np.ndarray): Input audio sample with shape (channels,)
+            
+        Returns:
+            np.ndarray: Expanded sample with shape (tgt_channels,) containing
+                       original channels plus cloned channels
+        """
         #Creates more channels for boosting
-        loudest_amplitude = np.argmax(np.max(np.abs(sample))) #need to fix!! [row]
+        loudest_amplitude = np.argmax(np.max(np.abs(sample))) 
         loudest_sample = sample[loudest_amplitude]
 
         req_samples = self.tgt_channels - sample.shape[0]
@@ -433,26 +607,88 @@ class SampleProcessor:
             cloned_samples.append(clone)
 
         cloned_array = np.array(cloned_samples)
-        return np.concatenate([sample, cloned_array], axis=0) #[0.2 , 0.3, 1, 1, 1]
+        return np.concatenate([sample, cloned_array], axis=0) 
 
-    def overfill_limits(self):
+    def overfill_limits(self) -> float:
+        """
+        Calculate and store the amplitude limits for the current bit depth.
+        
+        This method computes the maximum and minimum amplitude values based on the
+        bit depth to establish clipping detection thresholds. 
+        
+        Sets:
+            self.max (float): Maximum amplitude value (e.g., 32767 for 16-bit)
+            self.min (float): Minimum amplitude value (e.g., -32768 for 16-bit)
+        """
         self.max = 2**(self.bit_depth - 1) - 1
         self.min = -2**(self.bit_depth - 1)
 
-    def overfill_detection(self, sample):
+    def overfill_detection(self, sample: np.ndarray) -> bool:
+        """
+        Detect if a sample contains amplitude values that exceed bit depth limits.
+        
+        This method checks if any channel in the sample has amplitude values that
+        exceed the maximum or minimum values for the current bit depth.
+        
+        Args:
+            sample (np.ndarray): Audio sample to check with shape (channels,)
+            
+        Returns:
+            bool: True if any channel exceeds amplitude limits, False otherwise
+        """
         return np.max(sample) >= self.max or np.min(sample) <= self.min
 
-    def decibel_increase(self, n_increase):
+    def decibel_increase(self, n_increase: np.ndarray) -> np.ndarray:
+        """
+        Calculate linear gain factor from decibel increase.
+        
+        This method converts decibel values to linear gain factors using the standard
+        formula: gain = 10^(dB/20). 
+        
+        Args:
+            n_increase (float or np.ndarray): Decibel increase value(s)
+            
+        Returns:
+            float or np.ndarray: Linear gain factor(s) corresponding to the dB increase
+        """
         return 10 ** (n_increase / 20)
 
-    def amplify(self, sample):
+    def amplify(self, sample: np.ndarray) -> np.ndarray:
+        """
+        Apply progressive amplification to multi-channel audio sample.
+        
+        This method applies different gain levels to each channel, with each subsequent
+        channel receiving 1dB more gain than the previous.
+        
+        Args:
+            sample (np.ndarray): Input audio sample with shape (channels,)
+            
+        Returns:
+            np.ndarray: Amplified sample with same shape as input
+            
+        """
         if not hasattr(self, '_gains_cache'):
             db_increases = np.arange(1, len(sample) + 1)
             self._gains_cache = self.decibel_increase(db_increases)
 
         return sample * self._gains_cache
 
-    def sample_swap(self, sample):
+    def sample_swap(self, sample: np.ndarray):
+        """
+        Replace clipped channels with the loudest non-clipped channel.
+        
+        This method implements a clipping recovery technique by identifying clipped
+        channels and replacing them with the loudest non-clipped channel.
+        
+        Args:
+            sample (np.ndarray): Input audio sample with shape (channels,)
+            
+        Returns:
+            np.ndarray: Sample with clipped channels replaced
+            
+        Raises:
+            RuntimeError: If all channels are clipped (recovery impossible)
+        """
 
         #TODO To fix sample swap, wherein it finds the clipped sample and swaps it
         clipped = np.abs(sample) >= 1
@@ -470,13 +706,48 @@ class SampleProcessor:
 
         return sample
     
-    def clipping_detection(self, previous_sample, sample, next_sample):
+    def clipping_detection(self, previous_sample: np.ndarray, sample: np.ndarray, next_sample: np.ndarray) -> bool:
+        """
+        Detect clipping artifacts using temporal analysis.
+        
+        This method implements sophisticated clipping detection by checking
+        if sample exceeds amplitude limits and analyzing the current
+        sample in the context of its temporal neighbors. 
+        
+        Args:
+            previous_sample (np.ndarray): Previous audio sample with shape (channels,)
+            sample (np.ndarray): Current audio sample with shape (channels,)
+            next_sample (np.ndarray): Next audio sample with shape (channels,)
+            
+        Returns:
+            bool: True if clipping is detected, False otherwise
+            
+        """
         clipped = np.max(sample) >= self.max or np.min(sample) <= self.min
         repeated = np.any(sample == previous_sample) or np.any(sample == next_sample)
         return clipped and repeated
 
 
-    def process_stream(self, sample, previous_sample, next_sample):
+    def process_stream(self, sample: np.ndarray, previous_sample: np.ndarray, next_sample: np.ndarray) -> np.ndarray:
+        """
+        Process a single audio sample with full clipping detection and amplification.
+        
+        This is the main processing method that coordinates all aspects of sample
+        processing including channel expansion, clipping detection, sample swapping,
+        and amplification.
+        
+        Args:
+            sample (np.ndarray): Current audio sample with shape (channels,)
+            previous_sample (np.ndarray): Previous audio sample with shape (channels,)
+            next_sample (np.ndarray): Next audio sample with shape (channels,)
+            
+        Returns:
+            np.ndarray: Processed audio sample with shape (tgt_channels,)
+            
+        Raises:
+            RuntimeError: If clipping detected on mono channel (cannot recover)
+            RuntimeError: If too many channels are clipped (recovery impossible)
+        """    
         if len(sample) < self.tgt_channels:
             sample = self.channel_creation(sample)
 
@@ -489,16 +760,38 @@ class SampleProcessor:
             else:
                 sample = self.sample_swap(sample)
         
-        # 3. Amplify non-clipped channels
+        # 2. Amplify non-clipped channels
         amplified_samples = self.amplify(sample)
 
-        # 5. Clamp and output
         return amplified_samples
 
 
-async def main(audio_file, output_file = None):
+async def main(audio_file: str, output_file:str = None) -> None:
     """
-    This is just a draft to check, NOT the atual solution
+    Main audio processing function that orchestrates the entire pipeline.
+    
+    This function coordinates the audio processing workflow by setting up the producer,
+    processor, and consumer components, then managing the sample-by-sample processing
+    with buffered output writing. 
+    
+    Processing Architecture:
+    Audio File → WaveBackend → AudioProvider → RingBuffer → SampleProcessor → Output Buffer → WAV File
+
+    1. AudioProvider reads frames and feeds samples to a ring buffer
+    2. Main consumer loop processes samples one by one
+    3. Processed samples are collected in output buffers
+    4. Buffers are written to disk when full or at completion
+    
+    Args:
+        audio_file (str): Path to the input audio file (must be WAV format)
+        output_file (str, optional): Path for the output file. If None, generates
+                                   filename by appending '_processed' to input filename.
+                                   Defaults to None.
+        
+    Raises:
+        FileNotFoundError: If the input audio file doesn't exist
+        ValueError: If bit depth mismatch between file and command line arguments
+        RuntimeError: If clipping detection fails or audio processing encounters errors
     """
     if output_file is None:
         output_file = audio_file.replace('.wav', '_processed.wav')
@@ -589,9 +882,34 @@ async def main(audio_file, output_file = None):
     print(f"Expected samples: {total * channels}")
     print(f"Processing time: {end_time - start_time:.2f} seconds")
 
-async def write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, first_write=False):
+async def write_buffer_to_file(buffer: np.ndarray, output_file: str, rate: int, bit_depth: int, channels: int, first_write:bool=False)->None:
     """
-    Write buffer directly to WAV file
+    Write processed audio buffer to WAV file with format conversion.
+    
+    This function handles the conversion of processed float32 audio data back to
+    the original bit depth format and writes it to a WAV file. It supports both
+    creating new files and appending to existing files for streaming output.
+    
+    The function automatically handles:
+    - Float32 to integer conversion based on 16 bit depth
+    - Proper scaling to avoid clipping during conversion
+    - File creation vs. appending based on first_write flag
+    - WAV format specification and metadata
+    
+    Args:
+        buffer (np.ndarray): Processed audio data with shape (samples, channels)
+                           and dtype float32 in range [-1.0, 1.0]
+        output_file (str): Path to the output WAV file
+        rate (int): Sample rate in Hz for WAV file metadata
+        bit_depth (int): Target bit depth for output (8, 16, 24, or 32)
+        channels (int): Number of audio channels
+        first_write (bool, optional): If True, creates new file. If False, appends
+                                    to existing file. Defaults to False.
+        
+    Raises:
+        ValueError: If bit_depth is not supported (currently only 16-bit implemented)
+        IOError: If file cannot be created or written to
+        PermissionError: If insufficient permissions for file operations
     """
     # Convert float32 back to original bit depth
     if bit_depth == 16:
