@@ -1,4 +1,3 @@
-
 import wave
 import numpy as np
 import asyncio
@@ -6,6 +5,7 @@ import threading
 import sys
 import time
 import soundfile as sf
+import argparser
 
 """
 Audio Processing System
@@ -164,8 +164,8 @@ class WaveBackend:
         
         if not raw_data:
             return None
-
-        # Scale 16 bit raw_data to numpy array 32 float 
+        
+        # SCALE 16 bit raw_data to numpy array 32 float 
         data = np.frombuffer(raw_data, dtype=self.dtype).astype(np.float32) / self.max_value
         
         # Reshape to (samples, channels)
@@ -206,8 +206,6 @@ class RingBuffer:
         async with self.not_full:
             while self.size == self.frame_size:
                 await self.not_full.wait()  
-#            if self.size >= self.frame_size:
-#                pass
 
             self.ring[self.write_pos] = sample
             self.write_pos = (self.write_pos + 1) % self.frame_size
@@ -415,7 +413,7 @@ class AudioProvider:
    
 class SampleProcessor:
     #should consume sample by sample from the shared FrameRingBuffer
-    def __init__(self, channels, bit_depth, tgt_channels = 5):
+    def __init__(self, channels, bit_depth, tgt_channels = 1):
         self.channels = channels
         self.bit_depth = bit_depth
         self.tgt_channels = tgt_channels
@@ -448,17 +446,11 @@ class SampleProcessor:
         return 10 ** (n_increase / 20)
 
     def amplify(self, sample):
-        #====== OLD APPROACH ======# 
-        #gain = self.decibel_increase((channel_idx))
-        #amplified = sample * gain
         if not hasattr(self, '_gains_cache'):
             db_increases = np.arange(1, len(sample) + 1)
             self._gains_cache = self.decibel_increase(db_increases)
 
         return sample * self._gains_cache
-
-    #max(self.min, min(self.max, amplified)) #CLAMPING TAKES MAX and MIN. 
-    #is it what we need? amplifying in range?
 
     def sample_swap(self, sample):
 
@@ -485,11 +477,9 @@ class SampleProcessor:
 
 
     def process_stream(self, sample, previous_sample, next_sample):
-
         if len(sample) < self.tgt_channels:
             sample = self.channel_creation(sample)
 
-        #amplified = np.zeros_like(sample, dtype=np.float32)
         clipped = np.zeros(self.channels, dtype=bool)
 
         # 1. Detect clipped channels before amplification
@@ -498,47 +488,11 @@ class SampleProcessor:
                 raise RuntimeError("Audio clipping detected on mono-channel before any gain was applied. Boosting will further distort the audio")
             else:
                 sample = self.sample_swap(sample)
-
-        #for ch in range(self.channels):
-        #    if self.clipping_detection(sample[ch]):
-        #        clipped[ch] = True
-
-        # 2. If all clipped, discard sample
-        #if np.all(clipped):
-        #    print("clipping detected")
-        #    raise RuntimeError("all channels are clipped")
-
+        
         # 3. Amplify non-clipped channels
         amplified_samples = self.amplify(sample)
 
-        #====== OLD APPROACH ======# 
-        #for ch in range(self.channels):
-        #    if not clipped[ch]: #False
-        #        amplified[ch] = self.amplify(sample[ch], ch + 1)
-        #    else:
-        #        amplified[ch] = 0  # Placeholder for now
-
-        # Now detect clipping AFTER AMPLIFICATION
-        #for ch in range(self.channels):
-         #   if self.clipping_detection(sample[ch]):
-         #       clipped[ch] = True
-
-        #if np.any(clipped):
-        #    sample = self.replace_clipped_channels(sample, clipped)
-
-        # 4. Replace clipped channels with amplified value of best non-clipped channel
-        #if np.any(clipped):
-        #    amplified = self.replace_clipped_channels(amplified, clipped)
-
-        if self.overfill_detection(amplified_samples):
-            if len(amplified_samples) == 1:
-                raise RuntimeError("Audio clipping detected on mono-channel after gain was applied. Boosting will distort the audio")
-            else:
-                amplified_samples = self.sample_swap(amplified_samples)
-
-
         # 5. Clamp and output
-       # return amplified.astype(sample.dtype)
         return amplified_samples
 
 
@@ -552,9 +506,27 @@ async def main(audio_file, output_file = None):
     provider = AudioProvider(audio_file, frame_size=1024) #creates a producer
     processor = SampleProcessor(provider.backend.bit_depth, provider.backend.n_channels) 
     ringbuffer = provider.ringbuffer
+
     #Get info:
     channels, rate, total = provider.get_audio_info()
     bit_depth = provider.backend.bit_depth
+
+    tgt_channels = channels
+
+    if len(sys.argv) > 1:
+        if arg.startswith('tgt_channels='):
+            tgt_channels = int(arg.split('=')[1]
+        
+        elif arg.startswith('db='):
+            db = int(arg.split('=')[1]
+        
+        elif arg.startswith('bit='):
+            bit = int(arg.split('=')[1]
+        
+        elif arg.startswith(''):
+                      
+
+    assert bit_depth == bit f"Provided bit depth of {bit} does not match file bit depth of {bit_depth}"
 
     # Start producer
     producer_task = asyncio.create_task(provider.start())
@@ -573,7 +545,6 @@ async def main(audio_file, output_file = None):
     buffers_written = 0
     first_write = True
     
-    #previous_sample = await ringbuffer.__anext__()
     previous_sample = None
 
     async for sample in ringbuffer:
@@ -588,19 +559,19 @@ async def main(audio_file, output_file = None):
         buffer_index +=1
 
         if buffer_index == buffer_size:
-            write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, first_write)
+            await write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, first_write)
             first_write = False
             buffers_written += 1
 
             buffer_index = 0
 
-            #if buffers_written % 10 == 0:  # Print progress every 10 buffers
-               # print(f"Written {buffers_written} buffers, {consumed} samples processed")
+            if buffers_written % 10 == 0:  # Print progress every 10 buffers
+                print(f"Written {buffers_written} buffers, {consumed} samples processed")
         
     if buffer_index > 0:
             # Write only the filled portion
             partial_buffer = buffer[:buffer_index]
-            write_buffer_to_file(partial_buffer, output_file, rate, bit_depth, channels, first_write)
+            await write_buffer_to_file(partial_buffer, output_file, rate, bit_depth, channels, first_write)
             buffers_written += 1
             print(f"Final partial buffer written with {buffer_index} samples")
          
@@ -618,7 +589,7 @@ async def main(audio_file, output_file = None):
     print(f"Expected samples: {total * channels}")
     print(f"Processing time: {end_time - start_time:.2f} seconds")
 
-def write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, first_write=False):
+async def write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, first_write=False):
     """
     Write buffer directly to WAV file
     """
@@ -634,7 +605,7 @@ def write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, first_w
         with sf.SoundFile(output_file, mode='r+') as f:
             f.seek(0, sf.SEEK_END)  # Go to end of file
             f.write(audio_data)
-    
+
 
 if __name__ == "__main__":
     audio_file = sys.argv[1]
@@ -643,164 +614,40 @@ if __name__ == "__main__":
     time1 = time.time()
     print(f"\nTotal execution time: {time1 - time0:.2f} seconds")
 
+    parser = argparser.ArgumentParser(
+            prog='Multigain',
+            description = 'Boosts provided signals whilst aiming to maintain integrity'
+            )
 
+    parser.add_argument(
+            '-f', '--filename',
+            type = str,
+            required = True,
+            help = 'Path to the file to be processed'
+            )
 
-####################################################################################################
-####################################################################################################
-####################################################################################################
-####################################################################################################
-####################################################################################################
-####################################################################################################
-####################################################################################################
-####################################################################################################
+    parser.add_argument(
+            '-b', '--bit_depth',
+            type = int,
+            required = True,
+            help = 'The bit depth of the provided file'
+            )
 
-    
-"""
-FrameProcessing is the chunk from previous code, some parts might be reused for this new structure
-"""      
-####################################################################################################
-####################################################################################################
-####################################################################################################
-####################################################################################################
-####################################################################################################
-####################################################################################################
-####################################################################################################
-####################################################################################################
-####################################################################################################
-class FrameProcessing:
-    def __init__(self, bit_depth, n_channels, n_increase=1):
-        self.bit_depth = bit_depth
-        self.ring_size = 100
-        self.ring = [] 
-        self.n_channels = n_channels
-        self.n_increase = self.decibel_increase(n_increase)
+    parser.add_argument(
+            '-t', '--to',
+            type = str,
+            help = 'The path to where you want the file to be stored'
+            )
 
-    def process_stream(self, frame):
-        boost = self.n_increase
-        
-        if len(frame) < 5:
-            frame = self.channel_creation(frame)
+    parser.add_argument(
+            '-tc', '--tgt_channels',
+            type = int,
+            help = 'The desired amount of channels'
+            )
 
-        for channel_index, channel in enumerate(frame): 
-            if self.clipping_detection == True: 
-                print("CLIPPING DETECTED")
-                if channel_index == 0:
-                    raise RuntimeError("Audio clipping detected on 0th channel before any gain was applied. Boosting will further distort the audio")
-                else:
-                    new_frame = self.frame_swap(channel_index, frame)
-            else:
+    parser.add_argument(
+            '-', '--'
+            type = ,
+            help = ""
+            )
 
-                channel *= boost
-                boost = self.decibel_increase((channel_index + 1) *self.n_increase)
-    
-        return frame
-
-    def channel_creation(self, frame):
-        #Creates more channels for boosting
-        loudest_amplitude = np.argmax(np.max(np.abs(frame), axis=1))
-        loudest_channel = frame[loudest_amplitude]
-
-        channels = 5 - frame.shape[0]
-        cloned_channels = []
-
-        for i in range(channels):
-            clone = loudest_channel.copy()
-            cloned_channels.append(clone)
-        cloned_array = np.array(cloned_channels)
-        return np.concatenate([frame, cloned_array], axis=0)
-
-    def clipping_detection(self, channel):
-        #np.max(np.abs(channel)) > 1.0
-        return np.max(channel) >= 1.0 or np.min(channel) <= -1.0
-
-    def frame_swap(self, clipped_channel_idx, frame):
-        #Will swap the frame of a clipped channel for an unclipped one.
-        #If it clips before the last frame it is probably safe to swap
-        #all the later channels as well for that particular frame.
-        non_clipped_channels = []
-        for ch_idx in range(frame.shape[0]):
-            if ch_idx != clipped_channel_idx and np.max(np.abs(frame[ch_idx])) <= 1.0:
-                non_clipped_channels.append(ch_idx)
-        
-        highest_idx = max(non_clipped_channels, key=lambda ch: np.max(np.abs(frame[ch])))
-        frame[clipped_channel_idx] = frame[highest_idx]
-        
-        return frame
-
-                        
-    def decibel_increase(self, n_increase):
-        return 10 ** (n_increase / 20)
-            
-    def amplify(self, sample):
-        #gains and channels- boosted per channel
-        return sample * self.n_increase
-
-    def reconstruct(self, buffered_frames, frame_hop = 100):
-        # Combine buffered frames
-        n_frames = len(buffered_frames)
-        n_channels, frame_size = buffered_frames[0].shape
-        total_length = frame_hop * (n_frames - 1) + frame_size
-
-        reconstruct_sig = np.zeros((n_channels, total_length))
-        window = np.hanning(frame_size)
-        
-        for idx, frame in enumerate(buffered_frames):
-            start = idx * frame_hop
-            end = start + frame_size
-        
-            reconstruct_sig[:, start:end] += frame * window
-        return reconstruct_sig
-
-class Test:
-  def __init__(self, test, bit_rate):
-    self.audio = test
-    self.bit_rate = bit_rate
-
-#We need audio processing a
-    #Amplification
-    #Clipping detection
-    #Frame windows
-    #Frame-by-frame
-    #Moving average
-
-#We need conversion
-    #32 bit float
-    #Previous bit-depth agnostic
-
-#We need Test
-    #Makes test sound
-    #Tests the sound
-    #Spits out the output
-
-    #TO CHANGE:
-
-    #normalization (average that is adding up the averages with frames)
-    #we want to have normalization that can be got rid of - the user needs to be able to assume the averages
-    #accumulative average (each channel) and SD move average frame by frame??
-    #prepass that provides the parameters for normalization, normalize frame by frame
-    #number of channels should be checked
-    #flag for fixing the clipped audio (non-audio clipped)
-    #mono-audion that is not clipped 
-    #add channels until 5 (gap 1 dB) - make that into a flag / put the number of channels as a flag
-    #how much is the original gain per channel (check the difference betwee the highest that is not clipping and the lowest)
-    #option to store in a file/ not necessarily
-    #if we have several channels with diff gans (we assume that we know the gains)
-
-    #the avergaes, the gains (for original ) should be passed to us  - we get this info
-    #we can add separately the inducing gains(not the focus for now)
-    #circular frames - ring buffer
-    
-    #send Jens local min/max - test of max has moved out of scope every time
-
-#====GOALS====#
-"""
-- Clipping removal
-- Normalisation
-- Incrementality
-- Clipping estimation i.e top 5% of values are in actuality clipped.
-- Has to assume frame synchronisity
-- Hardware requirements
-- Has to handle multichannel files, or multiple files
-    """
-
-#Question: How does one detect clipping whilst being bit-depth agnostic?
