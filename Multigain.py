@@ -1,31 +1,69 @@
-"Skeleton for restructuring with a ring buffer"
 
 import wave
 import numpy as np
 import asyncio
 import threading
-import array
 import sys
 import time
 import soundfile as sf
 
 """
-The pattern is: 
-WaveBackend reads file 
+Audio Processing System
+
+→ WaveBackend reads file in blocks of the frame size
 → AudioProvider manages the producer thread 
-→ Ring buffer stores frames 
-→ SampleProcessor consumes and processes frames
+→ Ring buffer stores frames of the specified size
+→ SampleProcessor consumes and processes frames sample by sample
+
+This system follows a producer-consumer pattern where:
+- WaveBackend handles low-level file reading
+- AudioProvider manages async production with ring buffer
+- Consumers process samples through the ring buffer
+
 """
 
 class WaveBackend:
     """
     A wrapper around Python's wave module that reads audio files frame by frame.
-    Only handles file reaidng
-    returns non-normalized data in the np.array X channels
-
-    Assumption! we receive an audio ONLY in 16 bit
+    
+    This class provides low-level audio file reading with automatic data type conversion. 
+    It reads raw audio data and converts it to not normalized float32 format suitable for downstream processing.
+    
+    Key Features:
+    - Frame-by-frame audio reading
+    - Automatic data type detection and conversion to float32 format
+    - Support for multiple audio bit depths (8, 16, 24, 32-bit)
+    - Multi-channel audio support
+    
+    Assumptions:
+    - Currently optimized for 16-bit audio input
+    - Output is always float32 without normalization
+    - All audio data is loaded into memory frame by frame
+    - Each frame contains a specified number of samples
+    
+    Attributes:
+        frame_size (int): Number of samples to read at once
+        wav (wave.Wave_read): Wave file object
+        sample_width (int): Sample width in bytes
+        bit_depth (int): Bit depth of the audio (8, 16, 24, or 32)
+        n_channels (int): Number of audio channels
+        sample_rate (int): Sample rate in Hz
+        dtype (np.dtype): NumPy data type for the audio data
+        max_value (float): Maximum value of the noise floor for scaling to float32
+        total_frames (int): Total number of frames in the audio file
     """
     def __init__(self, path: str, frame_size: int):
+        """
+        Initialize the WaveBackend with an audio file.
+        
+        Args:
+            path (str): Path to the audio file (must be a valid WAV file)
+            frame_size (int): Number of samples to read at once
+            
+        Raises:
+            wave.Error: If the file cannot be opened or is not a valid WAV file
+            ValueError: If sample width is unsupported
+        """
         
         self.frame_size = frame_size
         self.wav = wave.open(path, 'rb')
@@ -44,7 +82,16 @@ class WaveBackend:
         self.total_frames = self.wav.getnframes()
         print(f"Audio info: {self.n_channels} channels, {self.sample_rate}Hz, {self.total_frames} total frames")
 
-    def _get_dtype(self):
+    def _get_dtype(self) -> np.dtype:
+        """
+        Determine the appropriate NumPy data type based on sample width.
+        
+        Returns:
+            np.dtype: Appropriate NumPy dtype (np.int8, np.int16, or np.int32)
+            
+        Raises:
+            ValueError: If sample width is unsupported
+        """
         if self.sample_width == 1:
             return np.int8
         elif self.sample_width == 2:
@@ -57,9 +104,18 @@ class WaveBackend:
             raise ValueError(f"Unsupported sample width: {self.sample_width}")
         
 
-    def _24_to_32(self, raw_data: bytes):
+    def _24_to_32(self, raw_data: bytes) -> bytes:
         """
-        wav in python doesn't work with 24 bit -> need to convert to 32
+        Convert 24-bit audio data to 32-bit format by padding with zeros.
+        
+        Python's wave module doesn't handle 24-bit audio well, so we need to
+        convert it to 32-bit format by padding each 24-bit sample with a zero byte.
+        
+        Args:
+            raw_data (bytes): Raw 24-bit audio data
+            
+        Returns:
+            bytes: Converted 32-bit audio data
         """
         samples_24 = len(raw_data) // 3
         samples_32 = bytearray(samples_24 * 4)
@@ -73,16 +129,35 @@ class WaveBackend:
         
         return bytes(samples_32)
     
-    def _get_noise_floor(self):
+    def _get_noise_floor(self) -> float:
         """
-        get max value to scale 
+        Calculate the maximum value for the given bit depth.
+        
+        This is used for scaling to convert integer samples to float32
+        values.
+        
+        Returns:
+            float: Maximum value (e.g., 32768.0 for 16-bit) 
         """
         return float(2 ** (self.bit_depth - 1)) #32768.0 for 16 bit
 
 
-    def read_frame(self):
+    def read_frame(self) -> np.ndarray:
         """
-        we assume that we receive an audio only in 16 bit -> work with it in 32 bit
+        Read a frame of audio data and convert it to float32 format.
+        
+        This method reads raw audio data, converts it to the appropriate NumPy data type,
+        scales it to float32 values, and reshapes it to (samples, channels) format.
+        
+        Returns:
+            np.ndarray or None: Audio frame as numpy array with shape (samples, channels)
+                               and dtype float32, or None if end of file is reached
+                               
+        Process:
+            1. Read raw audio data using wave.readframes()
+            2. Convert to appropriate NumPy data type
+            3. Scale to float32 range
+            4. Reshape to (samples, channels) format
         """
 
         raw_data = self.wav.readframes(self.frame_size) #in bytes
@@ -108,6 +183,12 @@ class WaveBackend:
             return data.reshape(-1, self.n_channels)
 
     def close(self):
+        """
+        Close the audio file and clean up resources.
+        
+        This method should be called when finished reading the audio file
+        to ensure proper cleanup of file handles
+        """
         if hasattr(self, 'wav') and self.wav:
             self.wav.close()
             self.wav = None
@@ -179,10 +260,39 @@ class RingBuffer:
 
 class AudioProvider:
     """
-    Manages the producer side - it runs WaveBackend in a separate thread 
-    and feeds frames into a ring buffer for the consumer (SampleProcessor) to process.
+    Manages the producer side of the audio processing pipeline.
+    
+    This class runs WaveBackend in a separate async context and feeds frames into
+    a ring buffer for consumers to process. It handles the coordination between
+    file reading and sample distribution through a thread-safe ring buffer.
+    
+    Key Features:
+    - Asynchronous audio production
+    - Ring buffer management for sample distribution
+    - Sample-by-sample processing (frames are split into individual samples)
+    - Statistics tracking (samples read/dropped)
+    - Thread-safe event signaling for consumers
+    
+    Architecture:
+    Audio File → WaveBackend → AudioProvider → RingBuffer → Consumer(s)
+    
+    Attributes:
+        backend (WaveBackend): WaveBackend instance for file reading
+        ringbuffer (RingBuffer): Ring buffer for storing samples
+        _running (bool): Flag indicating if producer is running
+        _finished (bool): Flag indicating if producer has completed
+        _samples_read (int): Counter for successfully read samples
+        _samples_dropped (int): Counter for dropped samples
+        data_event (threading.Event): Event for signaling data availability
     """
-    def __init__(self, path, frame_size=1024):
+    def __init__(self, path: str, frame_size: int):
+        """
+        Initialize the AudioProvider with an audio file.
+        
+        Args:
+            path (str): Path to the audio file
+            frame_size (int, optional): Size of frames to read.
+        """
         self.backend = WaveBackend(path, frame_size)
         self.ringbuffer = RingBuffer(frame_size, self.backend.n_channels)
         self._running = True
@@ -194,17 +304,57 @@ class AudioProvider:
 
     @property
     async def finished(self):
+        """
+        Check if producer is finished and ring buffer is empty.
+        
+        Returns:
+            bool: True if producer is finished and ring buffer is empty
+        """
         return self._finished and await self.ringbuffer.is_empty()
     
     @property
     def producer_finished(self):
+        """
+        Check if producer has finished reading the file.
+        
+        Returns:
+            bool: True if producer has finished reading
+        """
         return self._finished
     
     async def start(self):
+        """
+        Start the audio production process.
+        
+        This method starts the async producer that reads frames from the WaveBackend
+        and pushes individual samples to the ring buffer. It handles the entire
+        production lifecycle including cleanup and statistics reporting.
+        
+        Returns:
+            None: This method completes when production finishes
+        """
         await self._produce_frames()
 
-    async def _produce_frames(self): # _produce_frames method) - producer
-        #WaveBackend only Reads Frames(no push)
+    async def _produce_frames(self):
+        """
+         Main producer method that reads frames and pushes samples to the ring buffer.
+        
+        This method implements the core production logic:
+        1. Reads frames from WaveBackend
+        2. Splits frames into individual samples
+        3. Attempts to push each sample to the ring buffer
+        4. Tracks statistics for monitoring
+        5. Handles cleanup and error management
+        
+        The method processes audio sample-by-sample rather than frame-by-frame
+        to enable fine-grained control over audio processing and better handling
+        of clipping detection in downstream processors.
+        
+        Error Handling:
+        - Catches and logs any production errors
+        - Ensures proper cleanup in finally block
+        - Marks ring buffer as finished for consumers
+        """
         try:
             while self._running:
                 frame = self.backend.read_frame()
@@ -229,8 +379,20 @@ class AudioProvider:
             self.backend.close()
             self._print_stats()
 
-    async def _try_push_sample(self, sample):
-        """Try to push a sample to the ring buffer with retries."""
+    async def _try_push_sample(self, sample: np.ndarray) -> bool:
+        """
+        Attempt to push a single sample to the ring buffer.
+        
+        This method tries to enqueue a sample to the ring buffer. If the buffer
+        is full or there's an error, it returns False to indicate the sample
+        should be counted as dropped.
+        
+        Args:
+            sample (np.ndarray): Audio sample to push (shape: (channels,))
+            
+        Returns:
+            bool: True if sample was successfully pushed, False otherwise
+        """
         try:
             await self.ringbuffer.enqueue(sample)  # Push individual sample
             return True
@@ -238,10 +400,24 @@ class AudioProvider:
             return False
     
     def _print_stats(self):
-        """Print statistics about samples processed."""
+        """
+        Print statistics about the production process.
+        
+        This method outputs useful information about how many samples were
+        successfully read versus how many were dropped
+        """
         print(f"Audio producer finished: {self._samples_read} samples read, {self._samples_dropped} samples dropped")
 
-    def get_audio_info(self):
+    def get_audio_info(self) -> tuple:
+        """
+        Get information about the audio file.
+        
+        Returns:
+            tuple: (channels, sample_rate, total_frames)
+                - channels (int): Number of audio channels
+                - sample_rate (int): Sample rate in Hz
+                - total_frames (int): Total number of frames in the file
+        """
         return (self.backend.n_channels, self.backend.sample_rate, self.backend.total_frames)
 
    
