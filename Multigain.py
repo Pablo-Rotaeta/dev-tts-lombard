@@ -52,7 +52,7 @@ class WaveBackend:
         max_value (float): Maximum value of the noise floor for scaling to float32
         total_frames (int): Total number of frames in the audio file
     """
-    def __init__(self, path: str, frame_size: int):
+    def __init__(self, path: str, frame_size: int) -> None:
         """
         Initialize the WaveBackend with an audio file.
         
@@ -164,16 +164,8 @@ class WaveBackend:
         
         if not raw_data:
             return None
-        
-        #if self.sample_width == 3:
-        #    raw_data = self._24_to_32(raw_data)
 
-        # For 24-bit -> shift values in 32-bit containers
-        #if self.bit_depth == 24:
-        #    data = data // 256  # Shift right 8 bits
-        #    data = np.frombuffer(raw_data, dtype=self.dtype)
-
-        # SCALE 16 bit raw_data to numpy array 32 float 
+        # Scale 16 bit raw_data to numpy array 32 float 
         data = np.frombuffer(raw_data, dtype=self.dtype).astype(np.float32) / self.max_value
         
         # Reshape to (samples, channels)
@@ -182,7 +174,7 @@ class WaveBackend:
         else:
             return data.reshape(-1, self.n_channels)
 
-    def close(self):
+    def close(self) -> None:
         """
         Close the audio file and clean up resources.
         
@@ -285,7 +277,7 @@ class AudioProvider:
         _samples_dropped (int): Counter for dropped samples
         data_event (threading.Event): Event for signaling data availability
     """
-    def __init__(self, path: str, frame_size: int):
+    def __init__(self, path: str, frame_size: int) -> None:
         """
         Initialize the AudioProvider with an audio file.
         
@@ -303,7 +295,7 @@ class AudioProvider:
         self.data_event = threading.Event()  # Thread-safe event
 
     @property
-    async def finished(self):
+    async def finished(self) -> bool:
         """
         Check if producer is finished and ring buffer is empty.
         
@@ -313,7 +305,7 @@ class AudioProvider:
         return self._finished and await self.ringbuffer.is_empty()
     
     @property
-    def producer_finished(self):
+    def producer_finished(self) -> bool:
         """
         Check if producer has finished reading the file.
         
@@ -322,7 +314,7 @@ class AudioProvider:
         """
         return self._finished
     
-    async def start(self):
+    async def start(self) -> None:
         """
         Start the audio production process.
         
@@ -335,7 +327,7 @@ class AudioProvider:
         """
         await self._produce_frames()
 
-    async def _produce_frames(self):
+    async def _produce_frames(self) -> None:
         """
          Main producer method that reads frames and pushes samples to the ring buffer.
         
@@ -360,7 +352,7 @@ class AudioProvider:
                 frame = self.backend.read_frame()
                 if frame is None: #end of file
                     break
-                for sample in frame: #WHICH SHAPE: array([L, R], dtype=np.int16)
+                for sample in frame: #SHAPE: array([L, R], dtype=np.int16)
                     if await self._try_push_sample(sample):
                         self._samples_read +=1
                         self.data_event.set()
@@ -399,7 +391,7 @@ class AudioProvider:
         except Exception:
             return False
     
-    def _print_stats(self):
+    def _print_stats(self) -> None:
         """
         Print statistics about the production process.
         
