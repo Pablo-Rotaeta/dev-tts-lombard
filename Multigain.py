@@ -790,7 +790,7 @@ async def main() -> None:
         -tc, --tgt_channels (optional): The desired amount of channels. If not provided,
                                        uses the same number of channels as input file.
         -db, --decibel (optional): The dB increase per channel. Defaults to 1.
-        
+        -v, --verbose (optional): Writing data during processing.        
     Raises:
         FileNotFoundError: If the input audio file doesn't exist
         ValueError: If bit depth mismatch between file and command line arguments
@@ -835,6 +835,12 @@ async def main() -> None:
             type = int,
             default = 1,
             help = "The dB increase per channel"
+            )
+    
+    parser.add_argument(
+            '-v', '--verbose',
+            action = 'store_true',
+            help = "Writing data during processing"
             )
 
     args = parser.parse_args()
@@ -894,9 +900,9 @@ async def main() -> None:
             buffers_written += 1
 
             buffer_index = 0
-
-            if buffers_written % 10 == 0:  # Print progress every 10 buffers
-                print(f"Written {buffers_written} buffers, {consumed} samples processed")
+            if args.verbose:
+                if buffers_written % 10 == 0:  # Print progress every 10 buffers
+                    print(f"Written {buffers_written} buffers, {consumed} samples processed")
         
     if buffer_index > 0:
             # Write only the filled portion
