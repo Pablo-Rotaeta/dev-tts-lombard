@@ -252,12 +252,6 @@ class SampleProcessor:
         self.bit_depth = bit_depth
         self.tgt_channels = tgt_channels
 
-        #self.channel_gains = []
-        #for i in range(channels):
-            # Each channel gets a different gain (example: 1dB, 2dB, 3dB, etc.)
-        #    gain_db = 1 + i  
-        #    self.channel_gains.append(self.decibel_increase(n_increase=gain_db))
-
         self.overfill_limits()
 
     def channel_creation(self, sample):
@@ -317,7 +311,9 @@ class SampleProcessor:
         return sample
     
     def clipping_detection(self, previous_sample, sample, next_sample):
-        return np.any(sample == previous_sample) or np.any(sample == next_sample)
+        clipped = np.max(sample) >= self.max or np.min(sample) <= self.min
+        repeated = np.any(sample == previous_sample) or np.any(sample == next_sample)
+        return clipped and repeated
 
 
     def process_stream(self, sample, previous_sample, next_sample):
