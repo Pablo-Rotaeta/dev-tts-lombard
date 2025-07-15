@@ -5,7 +5,7 @@ import threading
 import sys
 import time
 import soundfile as sf
-import argparser
+import argparse
 
 """
 Audio Processing System
@@ -496,37 +496,62 @@ class SampleProcessor:
         return amplified_samples
 
 
-async def main(audio_file, output_file = None):
+async def main():
     """
     This is just a draft to check, NOT the atual solution
     """
-    if output_file is None:
-        output_file = audio_file.replace('.wav', '_processed.wav')
+ 
+    parser = argparse.ArgumentParser(
+            prog='Multigain',
+            description = 'Boosts provided signals whilst aiming to maintain integrity'
+            )
 
-    provider = AudioProvider(audio_file, frame_size=1024) #creates a producer
-    processor = SampleProcessor(provider.backend.bit_depth, provider.backend.n_channels) 
+    parser.add_argument(
+            '-f', '--filename',
+            type = str,
+            required = True,
+            help = 'Path to the file to be processed'
+            )
+
+    parser.add_argument(
+            '-b', '--bit_depth',
+            type = int,
+            required = True,
+            help = 'The bit depth of the provided file'
+            )
+
+    parser.add_argument(
+            '-t', '--output_file',
+            type = str,
+            help = 'The path to where you want the file to be stored'
+            )
+
+    parser.add_argument(
+            '-tc', '--tgt_channels',
+            type = int,
+            help = 'The desired amount of channels'
+            )
+
+    args = parser.parse_args()
+    print(args)
+    if args.output_file is None:
+        args.output_file = args.filename.replace('.wav', '_processed.wav')
+
+
+    provider = AudioProvider(args.filename, frame_size=1024) #creates a producer
+    assert args.bit_depth == provider.backend.bit_depth, f"Provided bit depth of {provider.backend.bit_depth} does not match file bit depth of {args.bit_depth}"
+
+    if args.tgt_channels is None:
+        args.tgt_channels = provider.backend.n_channels
+
+
+    processor = SampleProcessor(provider.backend.bit_depth, args.tgt_channels) 
     ringbuffer = provider.ringbuffer
 
     #Get info:
     channels, rate, total = provider.get_audio_info()
     bit_depth = provider.backend.bit_depth
 
-    tgt_channels = channels
-
-    if len(sys.argv) > 1:
-        if arg.startswith('tgt_channels='):
-            tgt_channels = int(arg.split('=')[1]
-        
-        elif arg.startswith('db='):
-            db = int(arg.split('=')[1]
-        
-        elif arg.startswith('bit='):
-            bit = int(arg.split('=')[1]
-        
-        elif arg.startswith(''):
-                      
-
-    assert bit_depth == bit f"Provided bit depth of {bit} does not match file bit depth of {bit_depth}"
 
     # Start producer
     producer_task = asyncio.create_task(provider.start())
@@ -571,7 +596,7 @@ async def main(audio_file, output_file = None):
     if buffer_index > 0:
             # Write only the filled portion
             partial_buffer = buffer[:buffer_index]
-            await write_buffer_to_file(partial_buffer, output_file, rate, bit_depth, channels, first_write)
+            await write_buffer_to_file(partial_buffer, args.output_file, rate, bit_depth, channels, first_write)
             buffers_written += 1
             print(f"Final partial buffer written with {buffer_index} samples")
          
@@ -608,46 +633,9 @@ async def write_buffer_to_file(buffer, output_file, rate, bit_depth, channels, f
 
 
 if __name__ == "__main__":
-    audio_file = sys.argv[1]
+#    audio_file = sys.argv[1]
     time0 = time.time()
-    asyncio.run(main(audio_file))
+    asyncio.run(main())
     time1 = time.time()
     print(f"\nTotal execution time: {time1 - time0:.2f} seconds")
-
-    parser = argparser.ArgumentParser(
-            prog='Multigain',
-            description = 'Boosts provided signals whilst aiming to maintain integrity'
-            )
-
-    parser.add_argument(
-            '-f', '--filename',
-            type = str,
-            required = True,
-            help = 'Path to the file to be processed'
-            )
-
-    parser.add_argument(
-            '-b', '--bit_depth',
-            type = int,
-            required = True,
-            help = 'The bit depth of the provided file'
-            )
-
-    parser.add_argument(
-            '-t', '--to',
-            type = str,
-            help = 'The path to where you want the file to be stored'
-            )
-
-    parser.add_argument(
-            '-tc', '--tgt_channels',
-            type = int,
-            help = 'The desired amount of channels'
-            )
-
-    parser.add_argument(
-            '-', '--'
-            type = ,
-            help = ""
-            )
 
