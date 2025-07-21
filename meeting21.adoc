@@ -1,0 +1,60 @@
+= Meeting Notes: Algorithms and Incremental Processing
+:date: 2025-07-21
+
+== Overview
+
+The following is a list of algorithms discussed for potential use in our system, particularly in the context of incremental or streaming data processing. Each algorithm is considered for its relevance and utility in scenarios where data arrives continuously and must be processed efficiently in near real-time.
+
+== Algorithms
+
+1. *Insertion Sort*
+
+   - *Applicability*: Insertion sort is a simple sorting algorithm that builds the final sorted list one item at a time. While inefficient for large static datasets, it's useful in incremental contexts where new elements are added to a nearly sorted list. 
+   - *Incremental advantage*: Efficient for small or incrementally updated datasets where re-sorting the entire structure is too costly.
+
+2. *Perceptron Algorithm*
+
+   - *Applicability*: A foundational online learning algorithm used for binary classification. It updates its weights incrementally based on each input example.Especially relevant in online and streaming learning scenarios where data arrives continuously.
+   - *Incremental advantage*: Not directly applicable for incremental processing, however, might be needed at the following stages.
+   - *Note*: Can be used as a baseline for more advanced online learning models.
+
+3. *Reservoir Sampling*
+
+   - *Applicability*: Reservoir sampling allows for uniformly sampling `k` elements from a potentially infinite stream of data, without knowing the total number of elements in advance.
+   - *Incremental advantage*: Can be combined with other techniques (e.g., local min/max tracking for adaptive thresholds).
+
+4. *Ukkonen's Algorithm*
+
+   - *Applicability*: Ukkonen’s algorithm efficiently builds suffix trees in an online fashion. Particularly useful in text analysis and bioinformatics for pattern matching.
+   - *Incremental advantage*: Builds the suffix tree incrementally, enabling real-time string matching and analysis as data is received.
+
+5. *Welford’s Algorithm*
+
+   - *Applicability*: A numerically stable algorithm for computing the mean and variance in a single pass over the data. Highly relevant for statistical summaries in data streams.
+   - *Incremental advantage*: It is ideal for incremental updates to global metrics like mean and standard deviation without storing all past data.
+   - *Note*: Should be included in the `sample` package.
+   - *Implementation Detail*: One ring buffer may be used to manage state for ongoing calculations.
+
+6. *Greedy Algorithm (Pure)*
+
+   - *Applicability*: A greedy algorithm makes locally optimal choices with the hope that this leads to a globally optimal solution. Useful in decision-making scenarios like adaptive thresholding or online optimization.
+   - *Incremental advantage*: Since decisions are made based on current state, greedy methods are inherently incremental.
+   - *Discussion Points*:
+     - Should we commit to a greedy or non-greedy approach?
+     - We may implement both and allow users to choose.
+     - Greedy selection can work in tandem with reservoir sampling for tasks like local min/max identification during adaptation stages.
+
+7. *Odds Algorithm*
+
+
+   - *Applicability*: A decision-making strategy that determines the optimal stopping point in sequential selection processes (e.g., the Secretary Problem). Valuable in dynamic environments where we must make decisions (e.g., select a sample) without knowing future input.
+   - *Incremental advantage*: It provides a principled stopping rule that fits stream-based and real-time contexts.
+
+8. *Page Replacement Algorithm*
+
+   - *Applicability*: Algorithms like LRU (Least Recently Used) and FIFO (First In First Out) are used for managing limited-size buffers or caches. When working with more samples than the system can hold (e.g., in frame-based or windowed processing).
+   - *Incremental advantage*: These algorithms maintain an up-to-date working set, replacing older data with newer ones efficiently in a streaming pipeline.
+
+== Key Takeaway
+
+Most of the algorithms discussed are directly or indirectly applicable to **downstream** and **incremental processing**. 
