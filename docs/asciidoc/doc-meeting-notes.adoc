@@ -132,9 +132,16 @@ Attendees::
 
 ====
 
-Project Scope::
+Multigain Project 1::
 +
-* Incremental Audio Processing Software – *Nylon* (with extended feature extraction)
+* Project wrapped up -> uploaded on Github with documentation
+* Future development: Add support for various *resampling methods*
+* Future development: Testing on *newly recorded data* (different sampling frequencies)
+* Future checkups: Clipping method - Possible relation to *technical conversion issues*
+
+Audio Processing Project 2::
++
+* Incremental Audio Processing Software – *Nailon* (with extended feature extraction)
 * Based on microservices architecture
 * Reimplement older ideas with better techniques and more practical utilities
 * Benchmarking required for:
@@ -142,14 +149,7 @@ Project Scope::
 - Feature accuracy and comparison
 - Support competitive analysis
 
-
-Multigain Project 1::
-+
-* Add support for various *resampling methods*
-* Testing on *newly recorded data* (different sampling frequencies)
-* Possible relation to *technical conversion issues*
-
-Audio Processing Project 2 - Waveform Profiling::
+Waveform Profiling::
 +
 * Avoid identical values (due to quantization) – fix needed
 * Check zero-crossing before concatenation
@@ -223,6 +223,25 @@ Error Handling and Prediction::
 
 ====
 
+=== 2025-07-14
+
+Attendees::
+* Jens Edlund
+* Adel Mukhametshina
+* Robin Lindqvist
+
+====
+
+Code analysis::
++
+* Small revisions of the code -> add final documentation
+* Granularity in 32 bit - 20% optimization
+* Clipping: values in a 32 bit float are +1 or -1 and removed, changed by flat surfaces but overfilled is when the values are present
+* Categorization of the declipping methods depending on what they do, prediction is not interesting for our project
+* Parameters clipping - when the same numerical value for consecutive values without it being 1 or -1
+
+====
+
 === 2025-07-11
 
 Attendees::
@@ -230,12 +249,12 @@ Attendees::
 * Adel Mukhametshina
 * Robin Lindqvist
 
-
 ====
 
 Code overview::
 +
 * Code review for Multigain.py
+* Code structure (RingBuffer, AudioProvider, SampleProcessor) approved
 * Processing should be done in 64 bit, costs twice the memory but offers better granularity
 * In SampleProcessor everything should be in 32/64 bit, should never be recast in SampleProcessor
 * Need a peek method for RingBuffer to be able to look for upcoming values
@@ -261,13 +280,19 @@ Attendees::
 * Jens Edlund
 * Adel Mukhametshina
 * Robin Lindqvist
-* Pablo Rotaeta Pérez
 
 ====
 
 Overview::
 +
 * Code overview
+* SoundFile automatically normalizes the input -> cannot be used for the goals of the project
+* Need to add number of channels as a flag
+* Add option to store/save the file
+* If channels originally have a gain, the user should pass it to us as external information
+* Add the RingBuffer -> sample by sample processing
+* Restructure the code without automatic normalization, using RingBuffer, SampleProcessor, AudioProvider
+* Read about async
 
 ====
 
@@ -315,6 +340,28 @@ Questions::
 9. If incremental doesn't work, then we need to inform
 
 ====
+
+=== 2025-06-30
+
+Attendees::
+* Jens Edlund
+* Adel Mukhametshina
+* Robin Lindqvist
+* Pablo Rotaeta Pérez
+
+====
+
+Code components Multigain processing::
++
+* The assumption that at least one of the channels is not damaged, so that we will not have to handle the error possibility
+* Need a separate component to read the file by frames/samples
+* Might need to have a signal generator for the testing component
+* Jens will suggest the structure of the code by tomorrrow
+* Sample rate is not a focus, however, need a checker for it
+* It is important to raise errors to stop the programm when the input is unexpected/incorrect
+
+====
+
 
 === 2025-06-26
 
