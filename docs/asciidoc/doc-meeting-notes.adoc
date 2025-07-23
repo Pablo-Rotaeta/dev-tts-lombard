@@ -31,7 +31,6 @@ Attendees::
 
 Overview of the structure (Nailon directory)::
 +
-* 
 * Sources – generates 16 / PCM data
 * Adaptors – AudioProvider – reads the sources and makes them look exactly the same
 * Buffers – RingBuffer (future – length might be changed), can be done dynamic size
