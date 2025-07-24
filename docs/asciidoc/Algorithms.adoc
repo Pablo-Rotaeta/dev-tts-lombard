@@ -1,0 +1,291 @@
+= Algorithms for Online Processing: Concepts, Trade-offs, and Signal Processing Relevance
+
+Robin Lindqvist, Adel Mukhametshina, Pablo Rotaeta Pérez
+
+== Table of contents
+
+* <<insertion-sort,Insertion sort>>
+* <<perceptron,Perceptron>>
+* <<reservoir-sampling,Reservoir Sampling>>
+* <<page-replacement,Page replacement>>
+* <<greedy-algorithm,Greedy algorithm>>
+* <<odds-algorithm,Odds Algorithm>>
+* <<ukkonens-algorithm,Ukkonen's algorithm>>
+* <<welfords-algorithm,Welford's algorithm>>
+
+== Introduction
+
+This report presents a concise exploration of several foundational algorithms commonly encountered in computer science, with a particular focus on their relevance to real-time and signal processing (SP) applications. The selection includes both deterministic and probabilistic approaches. Each algorithm is analyzed through a consistent set of questions addressing its operational nature, memory usage, processing steps, data dependencies, and applicability in acoustic or signal processing contexts. The goal is to assess their suitability for dynamic environments where performance, adaptability, and low-latency processing are critical.
+
+[[insertion-sort]]
+== Insertion sort
+
+=== Is it exact or predicted or use some heuristics?
+*Exact:* Insertion sort is a deterministic algorithm.
+
+=== What is kept in memory for each iteration (minimally)?
+Insertion sort iterates, consuming one input element each repetition.
+
+At each iteration, insertion sort removes one element from the input data, finds the correct location within the sorted list, and inserts it there. It repeats until no input elements remain.
+
+In memory:
+
+1. The current key (element being inserted)
+2. Index pointers (i, j)
+
+=== How many process steps? Which (roughly)
+Steps per iteration (roughly):
+
+1. Pick the next element
+2. Compare with sorted part
+3. Shift elements
+4. Insert element
+
+=== Does it need access to old samples? Which? Why? How?
+Yes. It needs to access all previously sorted elements (to the left of current index) to find the correct position for the current key and shift larger elements to the right.
+
+The best case input is an array that is already sorted. In this case insertion sort has a linear running time (i.e., O(n))
+
+The set of all worst case inputs consists of all arrays where each element is the smallest or second-smallest of the elements before it. In these cases every iteration of the inner loop will scan and shift the entire sorted subsection of the array before inserting the next element. This gives insertion sort a quadratic running time (i.e., O(n²)).
+
+The average case is also quadratic, which makes insertion sort impractical for sorting large arrays.
+
+=== Is this method applicable in an acoustic/SP context?
+Insertion sort is not commonly used in real-time acoustic/SP due to its inefficiency on large data. It can be used for small windowed data, such as:
+
+- Sorting short buffers in filtering
+- Median filtering in small windows
+- Online nature makes it suitable for streaming data, but still limited by performance.
+
+[[perceptron]]
+== Perceptron
+
+=== Is it exact or predicted or use some heuristics?
+It is a predictive algorithm that uses a deterministic update rule—there are no heuristics in the original version. It exactly converges to a solution if and only if the data is linearly separable. If the data is not linearly separable, it never converges but still performs a form of heuristic approximation via ongoing updates.
+
+=== What is kept in memory for each iteration (minimally)?
+At each iteration, the perceptron minimally stores:
+
+1. Current weight vector w ∈ ℝⁿ (including bias as an additional weight).
+2. The current training sample (xᵢ, dᵢ) during the update step.
+3. Memory: O(n) for weights + 1 sample at a time (online learning)
+
+=== How many process steps? Which (roughly)?
+Each iteration involves a few basic steps:
+
+1. Dot product: Compute w · x
+2. Apply step function: Output 0 or 1 (Heaviside)
+3. Compute error: dᵢ - yᵢ (target - prediction)
+4. Update weights: w ← w + r × error × x
+
+=== Does it need access to old samples? Which? Why? How?
+In online learning (default): No, only one sample at a time is needed.
+
+In batch/offline learning: Yes, the full dataset is repeatedly used until convergence or timeout.
+
+Why? To refine the weight vector w so that the perceptron learns to correctly classify all inputs.
+
+How? Iterates over all samples in dataset D = {(x₁, d₁), ..., (x_s, d_s)}.Keeps reusing these until all are correctly classified or max iterations reached. Needs access to full dataset in practice for training, even if only one sample is processed at a time.
+
+=== Is this method applicable in an acoustic/SP context?
+Yes, with caveats. The perceptron is applicable in SP contexts when the classification task is linearly separable (or close to it).
+
+Examples:
+
+- Speech detection (speech vs. silence)
+- Speaker identification (basic models)
+- Phoneme classification (if features are well separated)
+- Noise-vs-signal detection
+
+[[reservoir-sampling]]
+== Reservoir Sampling
+
+Reservoir sampling is a family of randomized algorithms designed to uniformly sample k items from a stream or dataset of unknown or large size, without replacement. These algorithms are especially useful in streaming and online scenarios where the total number of items is not known in advance or storing all data is impractical. We will focus on Algorithm R, the simplest and most widely used version, which guarantees exact uniform sampling. Other variants, such as Algorithms L, Z, and weighted extensions, offer performance improvements in specific use cases and are briefly noted later for context.
+
+=== Is it exact or predicted or use some heuristics?
+Despite using randomness, its result is an exact uniform sample from the stream without replacement. The algorithm randomly selects samples and doesn't take all the samples. It gives true uniform probability for every item to be in the reservoir, regardless of stream length.
+
+=== What is kept in memory for each iteration (minimally)?
+For Algorithm R with sample size k:
+
+1. The reservoir array R[1..k]: stores the current k items (fixed-size).
+2. The current item index I or count (a single integer).
+3. A random number generator state (depending on implementation).
+
+Memory complexity: O(k) — no dependence on total number of items n.
+
+=== How many process steps? Which (roughly)?
+For each new incoming item at index i>k:
+
+1. Generate a random integer j ∈ {1,...,i}
+2. If j≤k replace the j-th item in the reservoir
+3. Otherwise, discard the item
+
+That's ~3 operations per item:
+
+1. Random number generation
+2. Index comparison
+3. Possible replacement
+
+=== Does it need access to old samples? Which? Why? How?
+- It only retains the current reservoir of k items.
+- Past inputs not in the reservoir are discarded permanently.
+- It is explicitly designed for streaming / online scenarios where the full dataset is not accessible or too large.
+
+=== Is this method applicable in an acoustic/SP context?
+Examples of application:
+
+- Training dataset sampling - uniformly sample k audio clips from a huge archive or live microphone feed
+- Live visualization- Subsample frames or spectrogram slices from a long live stream
+
+[[page-replacement]]
+== Page replacement
+
+=== Is it exact or predicted or use some heuristics?
+Depends on the algorithm:
+
+- Optimal (OPT) is predictive – needs future knowledge (ideal but not practical).
+- LRU, FIFO, Clock, etc., are heuristic-based – they infer the best candidate based on past usage.
+
+=== What is kept in memory for each iteration (minimally)?
+A small data structure per "page" (or signal chunk):
+
+- FIFO: just the order in which data arrived.
+- LRU: timestamp or counter for last use.
+- Clock: a reference bit per entry.
+
+Minimal memory includes metadata for access history, typically 1–2 variables per page.
+
+=== How many process steps? Which (roughly)?
+Usually 3–4 basic steps per iteration:
+
+1. Check if the needed page/data is in memory (cache hit?)
+2. If not, identify a victim page using the chosen strategy (FIFO, LRU, etc.)
+3. Replace the victim with the new page/data
+4. Update metadata for all entries
+
+=== Does it need access to old samples? Which? Why? How?
+Yes – particularly access history (not necessarily full data):
+
+- LRU uses timestamps or recency counters.
+- LFU uses frequency counters.
+
+Why: To infer which data is less useful and can be replaced.
+
+How: Lightweight counters or flags, not the signal content itself.
+
+=== Is this method applicable in an acoustic/SP context?
+Yes, conditionally:
+
+Useful for buffer management, windowed analysis, real-time data selection, or memory-constrained DSP.
+
+E.g., selecting which audio frames to keep in a limited cache for adaptive filtering, noise reduction, or voice activity detection. Adaptation needed to fit real-time and latency constraints in SP applications.
+
+[[greedy-algorithm]]
+== Greedy algorithm
+
+=== Is it exact or predicted or use some heuristics?
+It is not inherently exact, it may find the most optimal solution. It works by finding the largest n at any given time, it does not reconsider its choices. What it sacrifices in precision it gains in efficiency, they are typically the fastest algorithms out there and concludes in a reasonable amount of steps. They can be good at finding a decent estimation of the optimal solution/result.
+
+=== What is kept in memory for each iteration (minimally)?
+Typically the best candidate seen so far, one way to evaluate upcoming candidates.
+
+=== How many process steps? Which (roughly)?
+Usually around 4 steps, initialisation, choose the current best, compare next, and update/repeat.
+
+=== Does it need access to old samples? Which? Why? How?
+Nothing except 2 candidates typically, the best candidate and the next candidate to compare with. Meaning, minimal memory impact.
+
+=== Is this method applicable in an acoustic/SP context?
+Yes, sometimes.
+
+Adaptive thresholding, greedy feature selection, approximate dynamic time warping, online segmentation.
+
+Good at low-latency fast decisions.
+
+[[odds-algorithm]]
+== Odds Algorithm
+
+=== Is it exact or predicted or use some heuristics?
+The algorithm mainly works by finding the optimal stopping point, wherein one wants to evaluate whether or not enough datapoints have been seen to make a conclusion.
+
+=== What is kept in memory for each iteration (minimally)?
+- Number of observations seen so far
+- Highest-ranked option so far
+- Minimally, 1 counter + 1 best-so-far item
+
+=== How many process steps? Which (roughly)?
+Usually 4, observe and reject the first set of items below a certain probability threshold., track the best, reselection, stop.
+
+=== Does it need access to old samples? Which? Why? How?
+Only needs to remember the best value seen during the first phase. Doesn't need a full history, just 1 best candidate. No sliding window, memory is constant.
+
+=== Is this method applicable in an acoustic/SP context?
+Maybe?
+
+One shot selection, attention-like mechanisms in sparse event detection.
+
+[[ukkonens-algorithm]]
+== Ukkonen's algorithm
+
+Ukkonen's algorithm is a linear-time method for building a suffix tree — a data structure that contains all suffixes of a string and allows for fast pattern matching. A suffix tree is especially useful for string matching problems in bioinformatics and text processing. Ukkonen's key idea is to build the tree incrementally (character by character), in a way that avoids re-scanning the entire string at each step, which makes it fast.
+
+It introduces the idea of "implicit suffix trees" (partially built ones) and uses suffix links to jump between parts of the tree efficiently, avoiding repeated work.
+
+=== Is it exact or predicted or heuristic-based?
+Exact. It builds a complete and correct suffix tree with no approximations.
+
+=== What is kept in memory for each iteration (minimally)?
+- The partial suffix tree (implicit or explicit)
+- Suffix links for fast traversal
+- The current active point (active node, edge, and length)
+- A pointer to the input string
+
+=== How many process steps? Which (roughly)?
+1. Add next character
+2. Update suffixes affected
+3. Follow suffix links to insert efficiently
+4. Move the active point
+5. Repeat until end of string
+
+Total steps: O(n), where n is the string length.
+
+=== Does it need access to old samples? Which? Why? How?
+Yes, the algorithm continuously refers to the original string (for suffixes) and to the partial tree. It needs to check previously inserted parts to update suffix links and tree branches correctly.
+
+=== Is this method applicable in an acoustic / signal processing context?
+Rarely. While suffix trees can be used for pattern detection in symbolic data (e.g., phoneme sequences or event patterns), it's not a natural fit for continuous signal data unless it's first discretized or symbolically encoded (e.g., using vector quantization or audio fingerprints).
+
+[[welfords-algorithm]]
+== Welford's algorithm
+
+Welford's algorithm (and similar online methods) allows you to compute variance incrementally, without needing to store all past samples. This is important for streaming data or when working with large datasets.
+
+It maintains a running mean and a running sum of squared differences from the mean, updating both as new samples come in.
+
+=== Is it exact or predicted or heuristic-based?
+Exact (in finite-precision floating point, it's numerically stable and more accurate than the textbook formula).
+
+=== What is kept in memory for each iteration (minimally)?
+- The current mean
+- The sum of squared differences (or variance accumulator)
+- The count of samples
+
+=== How many process steps? Which (roughly)?
+For each new sample:
+
+1. Update count
+2. Compute new mean
+3. Update sum of squared differences
+
+That's 3 simple steps per sample.
+
+=== Does it need access to old samples? Which? Why? How?
+No, it does not need access to past samples — only keeps running totals. That's why it's ideal for streaming or real-time applications.
+
+=== Is this method applicable in an acoustic / signal processing context?
+Yes, definitely. It's commonly used in audio signal processing for:
+
+- Tracking loudness, energy, or dynamic range
+- Feature normalization in MFCCs and other acoustic features
+- Online analysis of time-varying audio signals.
