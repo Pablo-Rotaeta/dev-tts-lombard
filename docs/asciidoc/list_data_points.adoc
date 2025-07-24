@@ -1,0 +1,36 @@
+= Implementation Guide for the Sample Bit
+
+* New sample exists
+* New value
+* Time of arrival
+** (Not relevant for us now, but enables time series data processing with the same tools.)
+* Count (cumulative)
+** Dependencies: new value exists, old count
+* Cmean (cumulative mean)
+** Dependencies: new value, old cmean, count (and its dependencies)
+* Wmean (windowed mean)
+** Dependencies: new value, value of window+1 steps back, old wmean
+* Standard deviation
+** Dependencies: new value, old standard deviation, cmean, count
+* Minimum (global)
+** Dependencies: new value, old minimum
+* Maximum (global)
+** Dependencies: new value, old maximum
+* Range
+** Dependencies: min, max
+* Median over a window
+** Dependencies: values in the current window
+* Zero-Cross rate
+** Dependencies: current value, previous value (sign comparison)
+* Range (Max - min) of a window
+** Dependencies: min and max in a window
+* Min in a window
+** Dependencies: window values
+* Max in a window
+** Dependencies: window values
+* Estimated gain level
+** Dependencies: target level window square mean
+* Noise floor
+** Dependencies: min + standard deviation
+* Window square mean
+** Dependencies: window mean
