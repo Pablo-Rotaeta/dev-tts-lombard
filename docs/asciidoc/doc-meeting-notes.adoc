@@ -19,6 +19,46 @@ It holds more or less structured notes from meetings.
 
 ## Meeting notes
 
+=== 2025-07-24
+
+Attendees::
+* Jens Edlund
+* Adel Mukhametshina
+* Robin Lindqvist
+* Pablo Rotaeta Pérez
+
+====
+
+Notes on Sample Processing::
++
+* Configuration and Component Design
+- Shared configuration provides access to components  
+- Each component should have documentation specifying which configuration items it requires
+* Core processing must explicitly state
+- Which items in the configuration it requires
+- These requirements should be clearly documented
+* Wave Reading and Sound Source
+- Uses asynchronous processing and threading
+- Must include tests to ensure proper ordering (no unexpected reordering of samples)
+- Sound source needs to run from the simulation
+* A list of data points taht should be provided continuously by the system:
+- new sample exists
+- new value
+- time of arrival - not for us now, but allows time series data processing with same tools
+- count (cumulative)
+** dependencies: new value exists, old count
+- cmean (cumulative)
+** dependencies: new value, old cmean, count (and its dependencies)
+- wmean(windowed)
+** dependencies: new value, value of window+1 back, old wmean
+- stddev
+- min
+- max
+
+The list needs to be completed and sent to Jens
+
+====
+
 === 2025-07-23
 
 Attendees::
