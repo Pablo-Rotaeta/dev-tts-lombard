@@ -1,36 +1,373 @@
-= Implementation Guide for the Sample Bit
+= Overview: Incrementally calculated features caclulated from audio
+include::./attributes/config.adoc[]
+:author_1:         Jens Edlund
+:email_1:          edlund@speech.kth.se
+:firstname_1:      Jens
+:lastname_1:       Edlund
+:authorinitials_1: JE
+:revnumber:        v0.1.0
+:revdate:          2025-07-24
+:revremark:        First draft
+:description: Listing, with definitions and characteristics, of features that can be extracted on a sample by sample basis from audio
+:keywords: terminology, literature overview
 
-* New sample exists
-* New value
-* Time of arrival
-** (Not relevant for us now, but enables time series data processing with the same tools.)
-* Count (cumulative)
-** Dependencies: new value exists, old count
-* Cmean (cumulative mean)
-** Dependencies: new value, old cmean, count (and its dependencies)
-* Wmean (windowed mean)
-** Dependencies: new value, value of window+1 steps back, old wmean
-* Standard deviation
-** Dependencies: new value, old standard deviation, cmean, count
-* Minimum (global)
-** Dependencies: new value, old minimum
-* Maximum (global)
-** Dependencies: new value, old maximum
-* Range
-** Dependencies: min, max
-* Median over a window
-** Dependencies: values in the current window
-* Zero-Cross rate
-** Dependencies: current value, previous value (sign comparison)
-* Range (Max - min) of a window
-** Dependencies: min and max in a window
-* Min in a window
-** Dependencies: window values
-* Max in a window
-** Dependencies: window values
-* Estimated gain level
-** Dependencies: target level window square mean
-* Noise floor
-** Dependencies: min + standard deviation
-* Window square mean
-** Dependencies: window mean
+This document discusses incrementally trackable audio data points;
+features or statistics that can be computed and updated per audio sample,
+either over the full sequence or over a sliding window.
+The document is part of the foundation of the `features` component of `nailon 2`.
+
+
+== Scope
+
+The focus is on:
+
+* What features are incrementally computable,
+* how they can be computed incrementally,
+* their characteristics (e.g., whether they are exact or approximate),
+- their per-sample cost (memory footprint, operation count),
+* what state or dependencies they require
+- (where each feature they depend on is part of both cost and potential benefit),
+* their use cases in real-time or low-latency audio/speech/interactive systems.
+
+Relevant application contexts include
+real-time or low-latency audio systems in
+speech-oriented research infrastructure (like FFV or TTS frontends), where
+efficiency and minimal latency are key, but also
+human-inspired models of analysis where
+neither lookahead nor post-fact processing is available or desired.
+...
+
+
+== Template for feature specification
+
+#Draft, just an attempt to set up some structure
+to get started, lest we stall entirely.#
+
+[horizontal]
+Metadata::
+
+[horizontal]
+Full name:::
+Descriptive name of the feature
+
+Label:::
+Short label for visualisation or logging
+
+Variable name:::
+`snake_case` name for use in code
+
+Aliases:::
+Known alternative names
+(e.g. in other toolkits such as librosa, Praat, Kaldi)
+
+Definition::
+
+[horizontal]
+Description:::
+A brief explanation of what the feature represents and its intended use.
+
+Incremental computability:::
+Yes / No / Partial
+Output rate:::
+Per sample / Per frame / On change / Other
+
+Dependencies::
+
+[horizontal]
+Raw sample buffer:::
+Always available and not counted toward per-feature cost
+
+Required state:::
+These are required variables that must be updated and retained over time,
+not static config (which could be defined elsewhere).
++
+[%header, format=csv, separator=;]
+|===
+Name; Type; Access; Notes
+name_of_state_variable; scalar / buffer; `r`, `w`, `rw`; Optional notes (e.g. on setup cost)
+|===
+
+Operations per sample:::
+A count of the operations performed per sample to achieve this feature,
+given that the required state is already available.
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation; Count
+Reads	e.g. 2 (e.g. new sample, expired sample)
+Writes	e.g. 1 (e.g. update sum_sq)
+Adds	e.g. 1
+Subs	e.g. 1
+Mults	e.g. 1
+Divs	e.g. 1
+Sqrts	e.g. 1
+Other	e.g. log, sin, abs (if applicable)
+|===
+
+Marginal cost/sample:::
+Cost assuming all required states are already tracked
+Standalone cost/sample:::
+Full cost including tracking of required states
+Enabled downstream:::
+Features that this one enables directly (optional)
+Comments:::
+Notes on implementation, approximations, or reuse opportunities
+
+
+=== Feature description example
+
+#Draft, definitely subject too change#
+
+[horizontal]
+Metadata::
+
+[horizontal]
+Full name:::
+Root-mean-square over sliding window
+
+Label:::
+RMS_win
+
+Variable name:::
+`rms_windowed`
+
+Aliases:::
+rms (librosa), windowed_rms, frame_rms (Praat)
+
+Definition::
+
+[horizontal]
+Description:::
+Measures the short-term energy of the signal by computing
+the square root of the mean squared value over
+a fixed-size sliding window of samples.
+
+Incremental computability:::
+Yes
+
+Output rate:::
+Per sample
+
+Update rule:::
+#These will render with "Example" in the headres- nevermind, it's a global setting#
++
+.Mapping of mathematical symbols to code variables
+[horizontal]
+====
+stem:[x_n]:::
+`new_sample` — the sample entering the window
+
+stem:[x_{n-W}]:::
+`expired_sample` — the sample leaving the window
+
+stem:[S_n]:::
+`sum_sq` — the current rolling sum of squared samples
+
+stem:[W]:::
+`window_size` — the fixed window length (configuration parameter)
+====
++
+.Computation
+====
+[stem]
+++++
+S_n = S_{n-1} - x_{n-W}^2 + x_n^2
+++++
+
+[stem]
+++++
+\text{RMS}_n = \sqrt{ \frac{S_n}{W} }
+++++
+====
+
+Dependencies::
+
+[horizontal]
+Raw sample buffer:::
+Always available and not counted toward per-feature cost.
+Used to retrieve both
+the new incoming sample and the expired (outgoing) sample at each step.
+
+Required state variables:::
++
+[%header, format=csv, separator=;]
+|===
+Name; Type; Access; Notes
+sum_sq; scalar; rw; Tracks running sum of squared values in the window
+rms_windowed; scalar; w; Current RMS value
+|===
+
+Operations per sample:::
+#This is currently incorrect - haven't actually counted#
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads	3 (new sample, expired sample, sum_sq)
+Writes	1 (update sum_sq)
+Adds	1
+Subs	1
+Mults	1 (square of incoming sample)
+Divs	1
+Sqrts	1
+Other	–
+|===
+
+Marginal cost/sample:::
+O(1) + sqrt, assuming access to sample buffer and maintained sum of squares.
+
+Standalone cost/sample:::
+O(1) + sqrt + three buffer reads per sample, plus sum tracking.
+
+Enabled downstream:::
+- Windowed energy
+- Windowed variance
+- Short-time power estimates
+
+Comments:::
+- If windowed energy is also tracked, RMS is a direct post-processing step.
+- `window_size` is a configuration parameter and not part of tracked state.
+
+== Features
+
+
+
+== To work in
+
+#This is lightly structured and reordered byt JE 20250725, otherwise no work done yet#
+
+#This is just intended to be working material pending proper descriptions of these features and more. Once that is in place, a new hierarchy should be built on the more complete descriptions.#
+
+=== Feature hierarchy and classification
+
+#Attempt to order from most fundamental to most derived or complex.#
+#Tags indicate rough categories: primitive, statistical, windowed, perceptual, etc.#
+
+[horizontal]
+New sample exists::
+
+[horizontal]
+Variable name::: `new_sample_exists`
+Description::: Primitive input — the fact that a new sample has arrived and triggered processing.
+Tags::: primitive
+
+New value::
+
+[horizontal]
+Variable name::: `new_value`
+Description::: The actual scalar sample value (typically from the ADC or signal source).
+Tags::: primitive
+
+Time of arrival::
+
+[horizontal]
+Variable name::: `arrival_time`
+Description::: Timestamp of the new sample (if tracked). Enables time-based processing, but not currently used.
+Tags::: temporal
+
+Count cumulative::
+
+[horizontal]
+Variable name::: `count`
+Description::: Total number of samples seen so far. Enables mean, variance, etc.
+Tags::: statistical, cumulative
+
+Cumulative mean::
+
+[horizontal]
+Variable name::: `cmean`
+Description::: Running mean over all samples seen so far. Depends on count.
+Tags::: statistical, cumulative
+
+Standard deviation cumulative::
+
+[horizontal]
+Variable name::: `std_cumulative`
+Description::: Running standard deviation using Welford’s method. Depends on count and cmean.
+Tags::: statistical, cumulative
+
+Minimum global::
+
+[horizontal]
+Variable name::: `min_global`
+Description::: Smallest value seen so far. Updated if current value is lower.
+Tags::: statistical, global
+
+Maximum global::
+
+[horizontal]
+Variable name::: `max_global`
+Description::: Largest value seen so far. Updated if current value is higher.
+Tags::: statistical, global
+
+Range global::
+
+[horizontal]
+Variable name::: `range_global`
+Description::: Difference between global max and min.
+Tags::: statistical, derived
+
+Zero-crossing rate::
+
+[horizontal]
+Variable name::: `zcr`
+Description::: Boolean flip when the sign of the sample changes. Requires current and previous values.
+Tags::: temporal, pairwise
+
+Windowed mean::
+
+[horizontal]
+Variable name::: `wmean`
+Description::: Mean over a fixed-size sliding window.
+Tags::: statistical, windowed
+
+Windowed square mean::
+
+[horizontal]
+Variable name::: `square_mean_windowed`
+Description::: Mean of squared values over the window. Enables RMS and gain estimates.
+Tags::: statistical, windowed
+
+Estimated gain level::
+
+[horizontal]
+Variable name::: `gain_estimate`
+Description::: Relative signal energy in a window, often compared to a perceptual target level.
+Tags::: perceptual, derived
+
+Windowed minimum::
+
+[horizontal]
+Variable name::: `min_windowed`
+Description::: Smallest value in the current sliding window.
+Tags::: statistical, windowed
+
+Windowed maximum::
+
+[horizontal]
+Variable name::: `max_windowed`
+Description::: Largest value in the current sliding window.
+Tags::: statistical, windowed
+
+Windowed range::
+
+[horizontal]
+Variable name::: `range_windowed`
+Description::: Difference between windowed max and min.
+Tags::: statistical, derived, windowed
+
+Windowed median::
+
+[horizontal]
+Variable name::: `median_windowed`
+Description::: Midpoint value of windowed samples. Requires sorted buffer or dual heaps.
+Tags::: statistical, windowed, non-incremental
+
+Noise floor estimate::
+
+[horizontal]
+Variable name::: `noise_floor`
+Description::: Estimated minimum energy baseline. Often approximated by min + standard deviation.
+Tags::: perceptual, derived
