@@ -283,9 +283,70 @@ cost (lowest to highest) and benefit (most to least useful).
 New sample exists::
 
 [horizontal]
-Variable name::: `new_sample_exists`
+Metadata::
+
+[horizontal]
+Full name:::
+New sample exists
+
+Label:::
+Sample_trigger #??#
+
+Variable name::: 
+`new_sample_exists`
+
+Definition::
+
+[horizontal]
 Description::: Primitive input — the fact that a new sample has arrived and triggered processing.
 Tags::: primitive
+
+Incremental computability:::
+Yes — used to gate processing without accumulating internal state.
+
+Output rate:::
+Per sample
+
+Dependencies::
+
+[horizontal]
+Raw sample buffer:::
+Requires buffer access.
+
+Required state variables:::
++
+[%header, format=csv, separator=;]
+|===
+Name; Type; Access; Notes
+new_sample_exists; #??#; #??#; Indicates whether a new sample is available
+|===
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads	1 (flag check)
+|===
+
+Marginal cost/sample:::
+O(1) — cost of Boolean check to determine if processing is required
+
+Standalone cost/sample:::
+O(1) — flag evaluation. Minimal; does not trigger any computation unless used
+
+Enabled downstream:::
+- Sample tracking
+- End of file detection
+
+Comments:::
+
+- Should be exposed via a system-level API (e.g., input driver or stream manager).
+- `new_sample_exists` is **not** computed — it is provided by the infrastructure.
+
+
+
 Status:::
 * In progress
 * Defined as a pre-existing, always available variable.
