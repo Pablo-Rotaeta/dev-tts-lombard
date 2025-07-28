@@ -230,9 +230,43 @@ Comments:::
 - If windowed energy is also tracked, RMS is a direct post-processing step.
 - `window_size` is a configuration parameter and not part of tracked state.
 
+== Feature preliminaries
+
+Note that downstream, there may be good reasong to represent
+(each of the) features as classes.
+When they are processed incrementally, however,
+this creates significant overhead, and they are instead
+all represented as raw variables.
+In the initial implementation, we will assume that
+each feature is a scalar value of the same type as
+the audio samples in the ring buffer (in `nailon 2 v1`,
+this is one of
+16-bit signed integer, 32-bit float, or 64-bit float).
+Booleans are then represented as 0 (false) and <> 0 (true).
+
+Our feature are listed here in an order that attempts to weigh
+cost (lowest to highest) and benefit (most to least useful).
+
+=== State that is always available
+
+* New sample present
+- `new_sample_present` #???#
+- Boolean indicating whether a new sample has arrived.
+* New sample value:
+- `new_sample_value`#???#
+- The actual value of the new sample
+(from the ring buffer)
+* The outgoing sample value:
+- `expired_sample_value`#???#
+- The value of the sample that is leaving the ring buffer
+* Ring buffer size
+- `ring_buffer_size`#???#
+- The size of the ring buffer; fixed and known at setup
+
+
 == Features
 
-
+==
 
 == To work in
 
@@ -252,6 +286,12 @@ New sample exists::
 Variable name::: `new_sample_exists`
 Description::: Primitive input — the fact that a new sample has arrived and triggered processing.
 Tags::: primitive
+Status:::
+* In progress
+* Defined as a pre-existing, always available variable.
+* Needs proper naming and a little more description.
+* Needs descriprion of programatic access and use in code.
+- Needs ring buffer API?
 
 New value::
 
@@ -259,6 +299,10 @@ New value::
 Variable name::: `new_value`
 Description::: The actual scalar sample value (typically from the ADC or signal source).
 Tags::: primitive
+Status:::
+* In progress
+* Needs name (awaiting nameing scheme)
+* Needs ring buffer API for access
 
 Time of arrival::
 
@@ -266,6 +310,11 @@ Time of arrival::
 Variable name::: `arrival_time`
 Description::: Timestamp of the new sample (if tracked). Enables time-based processing, but not currently used.
 Tags::: temporal
+Status:::
+* In progress
+* Needs name (awaiting naming scheme)
+* Needs description
+* Will not be implemented in the first version of `nailon 2`
 
 Count cumulative::
 
@@ -273,6 +322,12 @@ Count cumulative::
 Variable name::: `count`
 Description::: Total number of samples seen so far. Enables mean, variance, etc.
 Tags::: statistical, cumulative
+Status:::
+* In progress
+* Needs name (awaiting naming scheme)
+* Needs description
+* Needs API for access
+
 
 Cumulative mean::
 
