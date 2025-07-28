@@ -4,7 +4,7 @@ Robin Lindqvist, Adel Mukhametshina, Pablo Rotaeta Pérez
 :toc-title: Table of Contents
 :toclevels: 2
 
-image::image1.png[]
+image::kth-logo.png[]
 
 This section provides the conceptual and technical background necessary to understand the design and implementation of software tools for clipping detection and declipping in audio signals. It reviews the key aspects of digital audio representation, floating-point encoding, multichannel recording considerations, the nature of clipping artifacts, file format implications, frame-based processing, and current approaches to declipping.
 
