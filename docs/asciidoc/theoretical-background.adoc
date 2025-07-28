@@ -1,6 +1,5 @@
 include::./attributes/config.adoc[]
 = Theoretical Background and Technical Foundations for Signal Processing
-include::./attributes/config.adoc[]
 :author_1:         First Lastn
 :email_1:          mail@kth.se
 :firstname_1:      First
@@ -28,13 +27,18 @@ Sampling converts a continuous-time acoustic signal into
 discrete-time measurements at a fixed rate.
 According to the Nyquist-Shannon sampling theorem,
 perfect reconstruction is possible if the sampling rate is
-at least twice the highest frequency present in the signal (Pohlmann, 2010, Chapter 1; Oppenheim & Schafer, 2010, Chapter 2). #Use Zotero refs#
+at least twice the highest frequency present in the signal
+cite:[]
+ (Pohlmann, 2010, Chapter 1; Oppenheim & Schafer, 2010, Chapter 2). #use citations like below (but *fix* the Zotero entries and IDs first!) we use the https://github.com/asciidoctor-contrib/asciidoctor-bibtex if you want to have a look at how it works#
+
+cite:[pohlmannPrinciplesDigitalAudio2010]
 
 Quantization then maps these sampled values to discrete amplitude levels, introducing quantization error. Bit depth determines the number of levels: a 16-bit system offers 65,536 levels, while 24-bit allows over 16 million. Higher bit depths reduce quantization noise and increase dynamic range (Aldrich, 2006, pp. 2–3).
 
 However, quantization also imposes hard limits: any signal exceeding the representable range is clipped. Integer PCM (Pulse Code Modulation) formats store audio using fixed-point numbers, with maximum and minimum values determined by bit depth. Clipping in integer PCM is unrecoverable in the stored file; once peaks are truncated, no information about their true amplitude remains.
 
 Audio engineers choose bit depths based on the trade-off between file size, dynamic range, and noise floor. For consumer delivery, 16-bit audio remains common (e.g., CDs), while 24-bit is standard in professional production due to its improved headroom and lower noise (Pohlmann, 2010, Chapter 3).
+
 
 == 2. 32-bit Floating Point Encoding
 
@@ -129,3 +133,8 @@ Rumsey, F., & McCormick, T. (2009). _Sound and Recording: An Introduction_ (6th 
 Self, D. (2012). _Audio Engineering Explained_ (Chapter 7). Focal Press.
 
 Zölzer, U. (Ed.). (2011). _DAFX: Digital Audio Effects_ (2nd ed., Chapters 1, 2, 7, 8). Wiley.
+
+
+== References
+
+bibliography::[]
