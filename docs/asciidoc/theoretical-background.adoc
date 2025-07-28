@@ -1,16 +1,34 @@
+include::./attributes/config.adoc[]
 = Theoretical Background and Technical Foundations for Signal Processing
-Robin Lindqvist, Adel Mukhametshina, Pablo Rotaeta Pérez
-:toc:
-:toc-title: Table of Contents
-:toclevels: 2
+include::./attributes/config.adoc[]
+:author_1:         First Lastn
+:email_1:          mail@kth.se
+:firstname_1:      First
+:lastname_1:       Last
+:authorinitials_1: NN
+:revnumber:        {repoversion}
+:revdate:          2025-07-28
+:revremark:        Draft
+:description: XXX
+:keywords: KEYWORDS
 
-image::../images/kth-logo.png[]
+image::{imagesdir}/kth-logo.png["KTH logo", width=200, align="center"]
 
-This section provides the conceptual and technical background necessary to understand the design and implementation of software tools for clipping detection and declipping in audio signals. It reviews the key aspects of digital audio representation, floating-point encoding, multichannel recording considerations, the nature of clipping artifacts, file format implications, frame-based processing, and current approaches to declipping.
+This section provides the conceptual and technical background necessary to understand
+the design and implementation of software tools for clipping detection and declipping in audio signals.
+It reviews the key aspects of
+digital audio representation, floating-point encoding, multichannel recording considerations,
+the nature of clipping artifacts, file format implications,
+frame-based processing, and current approaches to declipping.
 
-== 1. Digital Audio: Sampling, Quantization, and Bit Depth
+== Digital audio: Sampling, quantization, and bit depth
 
-Digital audio relies on two fundamental processes: sampling and quantization. Sampling converts a continuous-time acoustic signal into discrete-time measurements at a fixed rate. According to the Nyquist-Shannon sampling theorem, perfect reconstruction is possible if the sampling rate is at least twice the highest frequency present in the signal (Pohlmann, 2010, Chapter 1; Oppenheim & Schafer, 2010, Chapter 2).
+Digital audio relies on two fundamental processes: sampling and quantization.
+Sampling converts a continuous-time acoustic signal into
+discrete-time measurements at a fixed rate.
+According to the Nyquist-Shannon sampling theorem,
+perfect reconstruction is possible if the sampling rate is
+at least twice the highest frequency present in the signal (Pohlmann, 2010, Chapter 1; Oppenheim & Schafer, 2010, Chapter 2). #Use Zotero refs#
 
 Quantization then maps these sampled values to discrete amplitude levels, introducing quantization error. Bit depth determines the number of levels: a 16-bit system offers 65,536 levels, while 24-bit allows over 16 million. Higher bit depths reduce quantization noise and increase dynamic range (Aldrich, 2006, pp. 2–3).
 
