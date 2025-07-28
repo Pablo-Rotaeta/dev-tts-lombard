@@ -4,33 +4,7 @@ Robin Lindqvist, Adel Mukhametshina, Pablo Rotaeta Pérez
 :toc-title: Table of Contents
 :toclevels: 2
 
-image::image1.png[KTH]
-
-== 1. Digital Audio: Sampling, Quantization, and Bit Depth
-
-== 2. 32-bit Floating Point Encoding
-
-== 3. Multichannel and Multigain Recording
-
-== 4. Clipping in Speech Recordings
-
-== 5. File Formats and 32-bit Float Representation
-
-== 6. Frame-based Signal Processing
-
-== 7. Declipping Techniques: A Brief Overview
-
-=== 7.1 Predictive methods
-
-=== 7.2 Reconstruction-based methods
-
-=== 7.3 Noise-based approaches
-
-=== 7.4 Hybrid methods
-
-== 8. Bibliography
-
-'''
+image::image1.png[]
 
 This section provides the conceptual and technical background necessary to understand the design and implementation of software tools for clipping detection and declipping in audio signals. It reviews the key aspects of digital audio representation, floating-point encoding, multichannel recording considerations, the nature of clipping artifacts, file format implications, frame-based processing, and current approaches to declipping.
 
@@ -104,19 +78,19 @@ Declipping seeks to restore audio signals whose peaks were truncated by clipping
 
 === 7.1 Predictive methods
 
-Predictive methods use statistical or machine learning models trained on large corpora of clean audio to predict plausible replacements for missing peaks (Godsill & Rayner, 1998). While effective in some contexts, these approaches risk introducing content not present in the original recording—problematic for archival restoration where authenticity is paramount.
+use statistical or machine learning models trained on large corpora of clean audio to predict plausible replacements for missing peaks (Godsill & Rayner, 1998). While effective in some contexts, these approaches risk introducing content not present in the original recording—problematic for archival restoration where authenticity is paramount.
 
 === 7.2 Reconstruction-based methods
 
-Reconstruction-based methods treat clipped samples as missing data in an inverse problem. They solve for the most plausible signal consistent with observed unclipped regions, often using sparsity priors, convex optimization, or constrained interpolation (Zölzer, 2011). This class of methods is well suited for speech and music restoration where preserving the original character is crucial.
+treat clipped samples as missing data in an inverse problem. They solve for the most plausible signal consistent with observed unclipped regions, often using sparsity priors, convex optimization, or constrained interpolation (Zölzer, 2011). This class of methods is well suited for speech and music restoration where preserving the original character is crucial.
 
 === 7.3 Noise-based approaches
 
-Noise-based approaches fill clipped regions with shaped white noise or perceptually masked content, providing a less obtrusive alternative to hard clipping. While these may not restore the original signal, they can reduce the perceptual harshness of clipped passages.
+fill clipped regions with shaped white noise or perceptually masked content, providing a less obtrusive alternative to hard clipping. While these may not restore the original signal, they can reduce the perceptual harshness of clipped passages.
 
 === 7.4 Hybrid methods
 
-Hybrid methods may combine noise shaping, reconstruction, and predictive elements. However, deterministic prediction of entirely new speech content is generally avoided in archival work, as it risks misrepresenting the original. Instead, the focus is on plausible restoration—recovering likely shapes without inventing new material.
+may combine noise shaping, reconstruction, and predictive elements. However, deterministic prediction of entirely new speech content is generally avoided in archival work, as it risks misrepresenting the original. Instead, the focus is on plausible restoration—recovering likely shapes without inventing new material.
 
 For this project, the emphasis is on bit-depth-agnostic detection and reconstruction-based declipping. The system must identify clipped regions even when they appear as ±1.0 limits in normalized float or as plateaus from quantization error. It must then reconstruct these regions incrementally, supporting multichannel alignment, customizable frame parameters, and 32-bit float output to preserve restored headroom.
 
