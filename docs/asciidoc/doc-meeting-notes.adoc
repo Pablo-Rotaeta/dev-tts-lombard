@@ -18,6 +18,36 @@ It holds more or less structured notes from meetings.
 
 
 ## Meeting notes
+=== 2025-07-28
+Attendees::
+* Jens Edlund
+* Adel Mukhametshina
+* Robin Lindqvist
+* Pablo Rotaeta Pérez
+
+====
+
+Notes::
++
+* Wave implementation with array if async doesn't work
+* Continue asciidoc documentation
+- Fix anechoic chamber with pictures
+- Fix references in background and link with zotero
+- Add line breaks after comma or sentence
+- Remove numbering from headings
+- Avoid capitalising every word in header
+- Fix incremental-values doc, wordy names are ok.
+- Make things yellow if it needs to be looked at
+* File format flexibility:
+- Read SPHERE files
+- NIST tools page (indirectly use it)
+- use FLAC files potentially, to be added later
+* Benchmark should be implemented first
+- calls things separately but a good way to test effiency and implementation.
+
+
+
+
 
 === 2025-07-24
 
