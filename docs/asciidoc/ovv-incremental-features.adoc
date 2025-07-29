@@ -464,7 +464,7 @@ Description::: Mean over a fixed-size sliding window.
 Tags::: statistical, windowed
 
 Incremental computability:::
-Yes — can be computed incrementally using a running sum and circular buffer.
+Yes — can be computed incrementally using a running sum and ring buffer.
 
 Output rate:::
 Per sample
@@ -508,10 +508,10 @@ Required state variables:::
 [%header, format=csv, separator=;]
 |===
 Name; Type; Access; Notes
-window_buffer; Array[Float]; `rw`; Circular buffer holding the last W samples
+window_buffer; Array[Float]; `rw`; ring buffer holding the last W samples
 running_sum; Float; `rw`; Sum of values currently in the window
 window_size; Integer; `r`; Size of the window (W)
-sample_index; Integer; `rw`; Index to track insertion position in circular buffer
+sample_index; Integer; `rw`; Index to track insertion position in ring buffer
 new_sample_exists; Boolean; `r`; Indicates whether a new sample is available
 |===
 
@@ -527,7 +527,7 @@ Writes	2–3 (buffer update, sum update, index update)
 
 
 Marginal cost/sample:::
-O(1) — constant-time update using circular buffer and running sum
+O(1) — constant-time update using ring buffer and running sum
 
 
 Standalone cost/sample:::
@@ -541,7 +541,7 @@ Enabled downstream:::
 
 Comments:::
 
-- Implemented efficiently using a circular buffer and running sum.
+- Implemented efficiently using a ring buffer and running sum.
 - `new_sample_exists` is **not** computed — it is provided by upstream system logic.
 - Suitable for real-time and streaming scenarios where bounded memory use is required.
 
@@ -572,7 +572,7 @@ Description::: Mean of squared samples over a fixed-size sliding window.
 Tags::: statistical, windowed, quadratic
 
 Incremental computability:::
-Yes — can be computed incrementally using a running sum of squares and circular buffer.
+Yes — can be computed incrementally using a running sum of squares and ring buffer.
 
 Output rate:::
 Per sample
@@ -616,10 +616,10 @@ Required state variables:::
 [%header, format=csv, separator=;]
 |===
 Name; Type; Access; Notes
-window_buffer; Array[Float]; `rw`; Circular buffer holding the last N samples
+window_buffer; Array[Float]; `rw`; ring buffer holding the last N samples
 running_square_sum; Float; `rw`; Sum of squares of values currently in the window
 window_size; Integer; `r`; Size of the window (W)
-sample_index; Integer; `rw`; Index to track insertion position in circular buffer
+sample_index; Integer; `rw`; Index to track insertion position in ring buffer #?#
 new_sample_exists; Boolean; `r`; Indicates whether a new sample is available
 |===
 
@@ -635,7 +635,7 @@ Writes	2–3 (buffer update, running_square_sum update, index update)
 
 
 Marginal cost/sample:::
-O(1) — constant-time update using circular buffer and running sum of squares
+O(1) — constant-time update using ring buffer and running sum of squares
 
 
 Standalone cost/sample:::
@@ -649,7 +649,7 @@ Enabled downstream:::
 
 Comments:::
 
-- Implemented efficiently using a circular buffer and running sum of squared samples.
+- Implemented efficiently using a ring buffer and running sum of squared samples.
 - `new_sample_exists` is **not** computed — it is provided by upstream system logic.
 - Useful for computing variance, energy, or power estimates in streaming data contexts.
 
@@ -729,10 +729,10 @@ Required state variables:::
 [%header, format=csv, separator=;]
 |===
 Name; Type; Access; Notes
-window_buffer; Array[Float]; `rw`; Circular buffer holding last W raw samples
+window_buffer; Array[Float]; `rw`; ring buffer holding last W raw samples
 energy_sum; Float; `rw`; Sum of squared samples currently in the window
 window_size; Integer; `r`; Size of the window (W)
-sample_index; Integer; `rw`; Index for circular buffer
+sample_index; Integer; `rw`; Index for ring buffer
 reference_level; Float; `r`; Perceptual target/reference energy level
 new_sample_exists; Boolean; `r`; Indicates if new sample is available
 |===
@@ -748,7 +748,7 @@ Writes	2–3 (buffer update, energy_sum update, index update)
 |===
 
 Marginal cost/sample:::
-O(1) — constant-time incremental update using circular buffer and running sums
+O(1) — constant-time incremental update using ring buffer and running sums
 
 Standalone cost/sample:::
 O(1) — no full recomputation; efficient for real-time processing
@@ -765,38 +765,583 @@ Comments:::
 - Requires appropriate reference level calibration for meaningful interpretation.
 - Efficient incremental update suitable for real-time streaming audio/video processing.
 
+#both min/max need to be checked, it's a draft#
 
 Windowed minimum::
 
 [horizontal]
-Variable name::: `min_windowed`
-Description::: Smallest value in the current sliding window.
+Metadata::
+
+[horizontal]
+Full name:::
+Windowed minimum
+
+Label:::
+#?#
+
+Variable name:::
+`min_w`
+
+Aliases:::
+Sliding minimum, moving minimum
+
+Definition::
+
+[horizontal]
+Description:::
+Smallest value in the current sliding window.
+
 Tags::: statistical, windowed
+
+Incremental computability:::
+Partial — can be updated incrementally with buffer access and conditional rescan
+
+Output rate:::
+Per sample
+
+Update rule:::
++
+
+.Mapping of mathematical symbols to code variables
+[horizontal]
+====
+stem:[x_n]:::
+`new_sample` — the sample entering the window
+stem:[x_{n-W}]:::
+`expired_sample` — the sample leaving the window
+stem:[M_n]:::
+`min_w` — minimum value in the current window
+====
+
+.Computation
+====
+If `expired_sample` equals `min_w`, perform full scan:
+
+[stem]
+++++
+M_n = \min(x_{n-W+1}, x_{n-W+2}, \ldots, x_n)
+++++
+
+Otherwise, update incrementally:
+
+[stem]
+++++
+M_n = \min(M_{n-1}, x_n)
+++++
+====
+
+Dependencies::
+
+[horizontal]
+Raw sample buffer:::
+Requires access to a fixed-size buffer of past W samples
+
+Required state variables:::
++
+[%header, format=csv, separator=;]
+|===
+Name; Type; Access; Notes
+window_buffer; Array[Float]; `rw`; ring buffer holding last W raw samples
+current_min; Float; `rw`; Current minimum value in the window
+window_size; Integer; `r`; Size of the window (W)
+sample_index; Integer; `rw`; Current sample index/timestamp
+buffer_index; Integer; `rw`; Index for ring buffer insertion #?#
+new_sample_exists; Boolean; `r`; Indicates if new sample is available
+|===
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads	2–W+1 (buffer, min value, index)
+Writes	2–3 (buffer update, min update, index update)
+Comparisons	1–W (if full scan needed)
+|===
+
+Marginal cost/sample:::
+O(1) typical, O(W) worst-case — full scan only needed when current min is expired
+
+Standalone cost/sample:::
+O(W) — would require full window scan if no min is tracked
+
+Enabled downstream:::
+- Gain control
+- Range detection
+- Outlier identification  
+- Signal floor estimation
+
+Comments:::
+
+- Uses a ring buffer to store recent samples.
+- Maintains current minimum unless it is the sample that just expired.
+- If expired sample was the minimum, triggers full buffer scan to recompute.
+- Simpler than deque-based approach, but incurs occasional linear cost.
+- Suitable for low-to-moderate window sizes where O(W) fallback is acceptable.
+
 
 Windowed maximum::
 
 [horizontal]
-Variable name::: `max_windowed`
-Description::: Largest value in the current sliding window.
+Metadata::
+
+[horizontal]
+Full name:::
+Windowed maximum
+
+Label:::
+#?#
+
+Variable name:::
+`max_w`
+
+Aliases:::
+Sliding maximum, moving maximum
+
+Definition::
+
+[horizontal]
+Description:::
+Largest value in the current sliding window.
+
 Tags::: statistical, windowed
+
+Incremental computability:::
+Partial — can be maintained incrementally with buffer access and conditional rescan
+
+Output rate:::
+Per sample
+
+Update rule:::
++
+
+.Mapping of mathematical symbols to code variables
+[horizontal]
+====
+stem:[x_n]:::
+`new_sample` — the sample entering the window
+stem:[x_{n-W}]:::
+`expired_sample` — the sample leaving the window
+stem:[M_n]:::
+`max_w` — maximum value in the current window
+====
+
+.Computation
+====
+If `expired_sample` equals `max_windowed`, perform full scan:
+
+[stem]
+++++
+M_n = \max(x_{n-W+1}, x_{n-W+2}, \ldots, x_n)
+++++
+
+Otherwise, update incrementally:
+
+[stem]
+++++
+M_n = \max(M_{n-1}, x_n)
+++++
+====
+
+Dependencies::
+
+[horizontal]
+Raw sample buffer:::
+Requires access to a fixed-size buffer of past W samples
+
+Required state variables:::
++
+[%header, format=csv, separator=;]
+|===
+Name; Type; Access; Notes
+window_buffer; Array[Float]; `rw`; Ring buffer holding last W raw samples
+current_max; Float; `rw`; Current maximum value in the window
+window_size; Integer; `r`; Size of the window (W)
+sample_index; Integer; `rw`; Current sample index/timestamp
+buffer_index; Integer; `rw`; Index for ring buffer insertion #?#
+new_sample_exists; Boolean; `r`; Indicates if new sample is available
+|===
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads	2–W+1 (buffer, max value, index)
+Writes	2–3 (buffer update, max update, index update)
+Comparisons	1–W (if full scan needed)
+|===
+
+Marginal cost/sample:::
+O(1) typical, O(W) worst-case — full scan only needed when current max is expired
+
+Standalone cost/sample:::
+O(W) — would require full window scan if no max is tracked
+
+Enabled downstream:::
+- Peak level detection
+- Range tracking
+- Gain normalization
+- Clipping or saturation detection
+
+Comments:::
+
+- Uses a ring buffer to store recent samples.
+- Maintains current maximum unless it is the sample that just expired.
+- If expired sample was the maximum, triggers full buffer scan to recompute.
+- Simpler than deque-based approach, but incurs occasional linear cost.
+- Suitable for low-to-moderate window sizes where O(W) fallback is acceptable.
+
 
 Windowed range::
 
+
 [horizontal]
-Variable name::: `range_windowed`
-Description::: Difference between windowed max and min.
+Metadata::
+
+[horizontal]
+Full name:::
+Windowed range
+
+Label:::
+#?#
+
+Variable name:::
+`range_w`
+
+Aliases:::
+Sliding range, moving range
+
+Definition::
+
+[horizontal]
+Description:::
+Difference between maximum and minimum values in the current sliding window.
+
 Tags::: statistical, derived, windowed
+
+Incremental computability:::
+Partial — can be updated incrementally using conditional full recomputation of max and min
+
+Output rate:::
+Per sample
+
+Update rule:::
++
+
+.Mapping of mathematical symbols to code variables
+[horizontal]
+====
+stem:[x_n]:::
+`new_sample` — the sample entering the window
+
+stem:[x_{n-W}]:::
+`expired_sample` — the sample leaving the window
+
+stem:[M_n^\text{max}]:::
+`max_w` — maximum value in current window
+
+stem:[M_n^\text{min}]:::
+`min_w` — minimum value in current window
+
+stem:[R_n]:::
+`range_windowed` — range in the current window
+====
+
+.Computation
+====
+If `expired_sample` equals `max_w` or `min_w`, perform full scan:
+
+[stem]
+++++
+\begin{aligned}
+M_n^\text{max} &= \max(x_{n-W+1}, \ldots, x_n) \\
+M_n^\text{min} &= \min(x_{n-W+1}, \ldots, x_n)
+\end{aligned}
+++++
+
+Otherwise, update incrementally:
+
+[stem]
+++++
+\begin{aligned}
+M_n^\text{max} &= \max(M_{n-1}^\text{max}, x_n) \\
+M_n^\text{min} &= \min(M_{n-1}^\text{min}, x_n)
+\end{aligned}
+++++
+
+Then compute:
+
+[stem]
+++++
+R_n = M_n^\text{max} - M_n^\text{min}
+++++
+====
+
+Dependencies::
+
+[horizontal]
+Raw sample buffer:::
+Requires access to a fixed-size buffer of past W samples
+
+Required state variables:::
++
+[%header, format=csv, separator=;]
+|===
+Name; Type; Access; Notes
+window_buffer; Array[Float]; `rw`; Ring buffer holding last W raw samples
+current_min; Float; `rw`; Minimum value in the current window
+current_max; Float; `rw`; Maximum value in the current window
+range_windowed; Float; `rw`; Cached output: max - min
+window_size; Integer; `r`; Size of the window (W)
+buffer_index; Integer; `rw`; Index for ring buffer insertion
+sample_index; Integer; `rw`; Index used for time alignment (optional)
+new_sample_exists; Boolean; `r`; Indicates if new sample is available
+|===
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads	2–W+1 (buffer, min/max values, index)
+Writes	2–4 (buffer update, min/max update, index update, range update)
+Comparisons	2–2W (worst-case min + max rescan)
+|===
+
+Marginal cost/sample:::
+O(1) typical, O(W) worst-case — full scan only needed when current min or max expires
+
+Standalone cost/sample:::
+O(W) — full recomputation needed if no state is maintained
+
+Enabled downstream:::
+- Envelope tracking
+- Signal range normalization
+- Outlier diagnostics
+
+Comments:::
+
+- Uses simple ring buffer and tracks current min and max independently.
+- Falls back to full scan when the expired sample equals the min or max.
+- Range is computed after both extrema are updated.
+- Easier to implement than deque-based methods, with acceptable performance for small to moderate window sizes.
+
+#Can it be done incrementally?#
 
 Windowed median::
 
 [horizontal]
-Variable name::: `median_windowed`
-Description::: Midpoint value of windowed samples. Requires sorted buffer or dual heaps.
+Metadata::
+
+[horizontal]
+Full name:::
+Windowed median
+
+Label:::
+#?#
+
+Variable name:::
+`median_windowed`
+
+Aliases:::
+Sliding median, moving median
+
+Definition::
+
+[horizontal]
+Description:::
+Midpoint value of samples in the current sliding window. More robust to outliers than mean. Requires full sort or dual-heap maintenance for efficient updates.
+
 Tags::: statistical, windowed, non-incremental
+
+Incremental computability:::
+No — requires full sort of windowed samples at each step. 
+
+Output rate:::
+Per sample
+
+Update rule:::
++
+
+.Mapping of mathematical symbols to code variables
+[horizontal]
+====
+stem:[x_n]:::
+`new_sample` — the sample entering the window
+
+stem:[x_{n-W}]:::
+`expired_sample` — the sample leaving the window
+
+stem:[\text{median}_n]:::
+`median_windowed` — median of values in the current window
+====
+
+.Computation
+====
+If using sort-based approach:
+
+[stem]
+++++
+\text{median}_n = \text{median}(\{x_{n-W+1}, x_{n-W+2}, \ldots, x_n\})
+++++
+====
+
+Dependencies::
+
+[horizontal]
+Raw sample buffer:::
+Requires access to a sorted buffer or two heaps maintaining order
+
+Required state variables:::
++
+[%header, format=csv, separator=;]
+|===
+Name; Type; Access; Notes
+window_buffer; Array[Float]; `rw`; Ring buffer holding last W samples
+window_size; Integer; `r`; Size of the window (W)
+buffer_index; Integer; `rw`; Index for ring buffer insertion #?#
+new_sample_exists; Boolean; `r`; Indicates if a new sample is available
+|===
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads	W (full window)
+Writes	2–3 (buffer update, index update, optional sort)
+Comparisons	W log W (full sort)
+|===
+
+Marginal cost/sample:::
+O(W log W) — requires full sort of buffer contents at each step
+
+Standalone cost/sample:::
+O(W log W) — no state reuse; recompute on each sample
+
+
+Enabled downstream:::
+- Robust signal tracking
+- Noise suppression
+- Adaptive thresholding
+
+Comments:::
+
+- More resistant to outliers than mean or min/max.
+- Windowed median is widely used in robust filtering and noise-insensitive applications.
+
+#Need to add SD (window) probably?#
 
 Noise floor estimate::
 
 [horizontal]
-Variable name::: `noise_floor`
-Description::: Estimated minimum energy baseline. Often approximated by min + standard deviation.
+Metadata::
+
+[horizontal]
+Full name:::
+Noise floor estimate
+
+Label:::
+#?#
+
+Variable name:::
+`noise_floor`
+
+Aliases:::
+Noise baseline, background level
+
+Definition::
+
+[horizontal]
+Description:::
+Estimated minimum energy baseline, derived from existing windowed statistics. Often computed as the minimum value plus a scaled standard deviation.
+
 Tags::: perceptual, derived
+
+Incremental computability:::
+Yes — derived from already incrementally maintained components
+
+Output rate:::
+Per sample
+
+Update rule:::
++
+
+.Mapping of mathematical symbols to code variables
+[horizontal]
+====
+stem:[\min_n]:::
+`min_w` — minimum value in current window
+
+stem:[\sigma_n]:::
+`std_w` — standard deviation of values in window
+
+stem:[k]:::
+`k_factor` — domain-tuned scale constant
+
+stem:[\text{floor}_n]:::
+`noise_floor` — estimated noise floor
+====
+
+.Computation
+====
+[stem]
+++++
+\text{floor}_n = \min_n + k \cdot \sigma_n
+++++
+
+Typical values of stem:[k] are in the range 0.5 to 1.5 depending on application.
+====
+
+Dependencies::
+
+[horizontal]
+Required inputs:::
+Relies on `min_windowed` and `std_windowed` from upstream window statistics
+
+Required state variables:::
++
+[%header, format=csv, separator=;]
+|===
+Name; Type; Access; Notes
+min_w; Float; `r`; Minimum in window (already computed)
+std_w; Float; `r`; Standard deviation in window (already computed)
+k_factor; Float; `r`; Scale constant for estimating floor
+noise_floor; Float; `rw`; Final output value
+|===
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads	2–3 (min, std, k)
+Writes	1 (noise_floor)
+Multiplications	1
+Additions	1
+|===
+
+Marginal cost/sample:::
+O(1) — purely arithmetic using upstream results
+
+Standalone cost/sample:::
+O(1) — if upstream stats already exist
+
+Enabled downstream:::
+- Voice activity detection
+- Background suppression
+- Adaptive noise gating
+- Dynamic range control
+
+Comments:::
+
+- `k_factor` can be tuned based on noise model or perceptual threshold.
+- Avoids recomputation by reusing existing windowed stats (`min`, `std`).
+- Suitable for low-latency, streaming pipelines with statistical baselines.
+
