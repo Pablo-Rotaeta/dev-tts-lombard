@@ -501,16 +501,16 @@ Dependencies::
 
 [horizontal]
 Raw sample buffer:::
-Requires access to a fixed-size buffer of past N samples
+Requires access to a fixed-size buffer of past W samples
 
 Required state variables:::
 +
 [%header, format=csv, separator=;]
 |===
 Name; Type; Access; Notes
-window_buffer; Array[Float]; `rw`; Circular buffer holding the last N samples
+window_buffer; Array[Float]; `rw`; Circular buffer holding the last W samples
 running_sum; Float; `rw`; Sum of values currently in the window
-window_size; Integer; `r`; Size of the window (N)
+window_size; Integer; `r`; Size of the window (W)
 sample_index; Integer; `rw`; Index to track insertion position in circular buffer
 new_sample_exists; Boolean; `r`; Indicates whether a new sample is available
 |===
@@ -609,7 +609,7 @@ Dependencies::
 
 [horizontal]
 Raw sample buffer:::
-Requires access to a fixed-size buffer of past N samples
+Requires access to a fixed-size buffer of past W samples
 
 Required state variables:::
 +
@@ -618,7 +618,7 @@ Required state variables:::
 Name; Type; Access; Notes
 window_buffer; Array[Float]; `rw`; Circular buffer holding the last N samples
 running_square_sum; Float; `rw`; Sum of squares of values currently in the window
-window_size; Integer; `r`; Size of the window (N)
+window_size; Integer; `r`; Size of the window (W)
 sample_index; Integer; `rw`; Index to track insertion position in circular buffer
 new_sample_exists; Boolean; `r`; Indicates whether a new sample is available
 |===
@@ -690,10 +690,16 @@ Update rule:::
 .Mapping of mathematical symbols to code variables
 [horizontal]
 ====
-stem:[E_n]:::
-`energy_sum` — current running sum of signal energy in the window
+stem:[x_n]:::
+`new_sample` — the sample entering the window
 
-stem:[R_n]:::
+stem:[x_{n-W}]:::
+`expired_sample` — the sample leaving the window
+
+stem:[E_n]:::
+`energy_sum` — current running sum of squared samples in the window
+
+stem:[R]:::
 `reference_level` — perceptual target or reference energy level
 
 stem:[G_n]:::
@@ -704,7 +710,11 @@ stem:[G_n]:::
 ====
 [stem]
 ++++
-G_n = \frac{E_n / W}{R_n}
+E_n = E_{n-1} - x_{n-W}^2 + x_n^2
+++++
+[stem]
+++++
+G_n = \frac{E_n / W}{R}
 ++++
 ====
 
@@ -712,16 +722,16 @@ Dependencies::
 
 [horizontal]
 Raw sample buffer:::
-Requires access to a fixed-size buffer of past N samples or precomputed energy values
+Requires access to a fixed-size buffer of past W samples or precomputed energy values
 
 Required state variables:::
 +
 [%header, format=csv, separator=;]
 |===
 Name; Type; Access; Notes
-window_buffer; Array[Float]; `rw`; Circular buffer holding last N energy samples or raw samples
-energy_sum; Float; `rw`; Sum of energies currently in the window
-window_size; Integer; `r`; Size of the window (N)
+window_buffer; Array[Float]; `rw`; Circular buffer holding last W raw samples
+energy_sum; Float; `rw`; Sum of squared samples currently in the window
+window_size; Integer; `r`; Size of the window (W)
 sample_index; Integer; `rw`; Index for circular buffer
 reference_level; Float; `r`; Perceptual target/reference energy level
 new_sample_exists; Boolean; `r`; Indicates if new sample is available
@@ -751,6 +761,7 @@ Enabled downstream:::
 Comments:::
 
 - Computed as ratio of average signal energy in window to a reference perceptual level.
+- Energy is calculated as the sum of squared samples over the window.
 - Requires appropriate reference level calibration for meaningful interpretation.
 - Efficient incremental update suitable for real-time streaming audio/video processing.
 
