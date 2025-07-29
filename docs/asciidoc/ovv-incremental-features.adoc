@@ -295,11 +295,16 @@ Sample_trigger #??#
 Variable name::: 
 `new_sample_exists`
 
+Aliases:::
+#??#
+
 Definition::
 
 [horizontal]
 Description::: Primitive input — the fact that a new sample has arrived and triggered processing.
-Tags::: primitive
+Defined as a pre-existing, always available variable provided by the infrastructure.
+
+Tags::: Primitive
 
 Incremental computability:::
 Yes — used to gate processing without accumulating internal state.
@@ -311,14 +316,14 @@ Dependencies::
 
 [horizontal]
 Raw sample buffer:::
-Requires buffer access.
+Requires buffer access
 
 Required state variables:::
 +
 [%header, format=csv, separator=;]
 |===
 Name; Type; Access; Notes
-new_sample_exists; #??#; #??#; Indicates whether a new sample is available
+new_sample_exists; Boolean; `r`; Indicates whether a new sample is available
 |===
 
 Operations per sample:::
@@ -342,17 +347,18 @@ Enabled downstream:::
 
 Comments:::
 
-- Should be exposed via a system-level API (e.g., input driver or stream manager).
+- Accessed via system-level input API; may require ring buffer access or polling interface depending on platform.
 - `new_sample_exists` is **not** computed — it is provided by the infrastructure.
-
+- Typically used as a gate to avoid unnecessary computation when no data has changed.
 
 
 Status:::
 * In progress
 * Defined as a pre-existing, always available variable.
-* Needs proper naming and a little more description.
+
 * Needs descriprion of programatic access and use in code.
 - Needs ring buffer API?
+
 
 New value::
 
@@ -435,23 +441,319 @@ Tags::: temporal, pairwise
 Windowed mean::
 
 [horizontal]
-Variable name::: `wmean`
+Metadata::
+
+[horizontal]
+Full name:::
+Windowed mean
+
+Label:::
+#?#
+
+Variable name::: 
+`mean_w`
+
+Aliases:::
+Moving average, sliding mean
+
+Definition::
+
+[horizontal]
 Description::: Mean over a fixed-size sliding window.
+
 Tags::: statistical, windowed
+
+Incremental computability:::
+Yes — can be computed incrementally using a running sum and circular buffer.
+
+Output rate:::
+Per sample
+
+Update rule:::
++
+.Mapping of mathematical symbols to code variables
+[horizontal]
+====
+stem:[x_n]:::
+`new_sample` — the sample entering the window
+
+stem:[x_{n-W}]:::
+`expired_sample` — the sample leaving the window
+
+stem:[S_n]:::
+`sum` — the current rolling sum of samples
+====
+
+.Computation
+====
+[stem]
+++++
+S_n = S_{n-1} - x_{n-W} + x_n
+++++
+
+[stem]
+++++
+\text{mean}_n = \frac{S_n}{W}
+++++
+====
+
+Dependencies::
+
+[horizontal]
+Raw sample buffer:::
+Requires access to a fixed-size buffer of past N samples
+
+Required state variables:::
++
+[%header, format=csv, separator=;]
+|===
+Name; Type; Access; Notes
+window_buffer; Array[Float]; `rw`; Circular buffer holding the last N samples
+running_sum; Float; `rw`; Sum of values currently in the window
+window_size; Integer; `r`; Size of the window (N)
+sample_index; Integer; `rw`; Index to track insertion position in circular buffer
+new_sample_exists; Boolean; `r`; Indicates whether a new sample is available
+|===
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads	3–4 (buffer, sum, index, flag)
+Writes	2–3 (buffer update, sum update, index update)
+|===
+
+
+Marginal cost/sample:::
+O(1) — constant-time update using circular buffer and running sum
+
+
+Standalone cost/sample:::
+O(1) — no full recomputation; efficient for real-time processing
+
+
+Enabled downstream:::
+- Sample tracking
+- Statistical monitoring
+- Event detection
+
+Comments:::
+
+- Implemented efficiently using a circular buffer and running sum.
+- `new_sample_exists` is **not** computed — it is provided by upstream system logic.
+- Suitable for real-time and streaming scenarios where bounded memory use is required.
+
 
 Windowed square mean::
 
 [horizontal]
-Variable name::: `square_mean_windowed`
-Description::: Mean of squared values over the window. Enables RMS and gain estimates.
-Tags::: statistical, windowed
+Metadata::
+
+[horizontal]
+Full name:::
+Windowed square mean
+
+Label:::
+#?#
+
+Variable name:::
+`square_mean_w`
+
+Aliases:::
+Windowed mean of squares, moving average of squares
+
+Definition::
+
+[horizontal]
+Description::: Mean of squared samples over a fixed-size sliding window.
+
+Tags::: statistical, windowed, quadratic
+
+Incremental computability:::
+Yes — can be computed incrementally using a running sum of squares and circular buffer.
+
+Output rate:::
+Per sample
+
+Update rule:::
++
+.Mapping of mathematical symbols to code variables
+[horizontal]
+====
+stem:[x_n]:::
+`new_sample` — the sample entering the window
+
+stem:[x_{n-W}]:::
+`expired_sample` — the sample leaving the window
+
+stem:[S_n]:::
+`square_sum` — the current rolling sum of squared samples
+====
+
+.Computation
+====
+[stem]
+++++
+S_n = S_{n-1} - x_{n-W}^2 + x_n^2
+++++
+
+[stem]
+++++
+\text{square_mean}_n = \frac{S_n}{W}
+++++
+====
+
+Dependencies::
+
+[horizontal]
+Raw sample buffer:::
+Requires access to a fixed-size buffer of past N samples
+
+Required state variables:::
++
+[%header, format=csv, separator=;]
+|===
+Name; Type; Access; Notes
+window_buffer; Array[Float]; `rw`; Circular buffer holding the last N samples
+running_square_sum; Float; `rw`; Sum of squares of values currently in the window
+window_size; Integer; `r`; Size of the window (N)
+sample_index; Integer; `rw`; Index to track insertion position in circular buffer
+new_sample_exists; Boolean; `r`; Indicates whether a new sample is available
+|===
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads	3–4 (buffer, running_square_sum, index, flag)
+Writes	2–3 (buffer update, running_square_sum update, index update)
+|===
+
+
+Marginal cost/sample:::
+O(1) — constant-time update using circular buffer and running sum of squares
+
+
+Standalone cost/sample:::
+O(1) — no full recomputation; efficient for real-time processing
+
+
+Enabled downstream:::
+- Sample tracking
+- Statistical monitoring
+- Event detection
+
+Comments:::
+
+- Implemented efficiently using a circular buffer and running sum of squared samples.
+- `new_sample_exists` is **not** computed — it is provided by upstream system logic.
+- Useful for computing variance, energy, or power estimates in streaming data contexts.
+
 
 Estimated gain level::
 
 [horizontal]
-Variable name::: `gain_estimate`
+Metadata::
+
+[horizontal]
+Full name:::
+Estimated gain level
+
+Label:::
+#?#
+
+Variable name:::
+`gain_estimate`
+
+Aliases:::
+Windowed gain estimate, perceptual gain level
+
+Definition::
+
+[horizontal]
 Description::: Relative signal energy in a window, often compared to a perceptual target level.
+
 Tags::: perceptual, derived
+
+Incremental computability:::
+Yes — can be computed incrementally using running sums of energy and reference levels.
+
+Output rate:::
+Per sample
+
+Update rule:::
++
+.Mapping of mathematical symbols to code variables
+[horizontal]
+====
+stem:[E_n]:::
+`energy_sum` — current running sum of signal energy in the window
+
+stem:[R_n]:::
+`reference_level` — perceptual target or reference energy level
+
+stem:[G_n]:::
+`gain_estimate` — estimated gain level at time n
+====
+
+.Computation
+====
+[stem]
+++++
+G_n = \frac{E_n / W}{R_n}
+++++
+====
+
+Dependencies::
+
+[horizontal]
+Raw sample buffer:::
+Requires access to a fixed-size buffer of past N samples or precomputed energy values
+
+Required state variables:::
++
+[%header, format=csv, separator=;]
+|===
+Name; Type; Access; Notes
+window_buffer; Array[Float]; `rw`; Circular buffer holding last N energy samples or raw samples
+energy_sum; Float; `rw`; Sum of energies currently in the window
+window_size; Integer; `r`; Size of the window (N)
+sample_index; Integer; `rw`; Index for circular buffer
+reference_level; Float; `r`; Perceptual target/reference energy level
+new_sample_exists; Boolean; `r`; Indicates if new sample is available
+|===
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads	3–4 (buffer, energy_sum, reference_level, index)
+Writes	2–3 (buffer update, energy_sum update, index update)
+|===
+
+Marginal cost/sample:::
+O(1) — constant-time incremental update using circular buffer and running sums
+
+Standalone cost/sample:::
+O(1) — no full recomputation; efficient for real-time processing
+
+Enabled downstream:::
+- Gain control
+- Dynamic range compression
+- Perceptual audio processing
+
+Comments:::
+
+- Computed as ratio of average signal energy in window to a reference perceptual level.
+- Requires appropriate reference level calibration for meaningful interpretation.
+- Efficient incremental update suitable for real-time streaming audio/video processing.
+
 
 Windowed minimum::
 
