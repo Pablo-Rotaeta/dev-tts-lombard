@@ -33,42 +33,50 @@ cite:[]
 
 cite:[pohlmannPrinciplesDigitalAudio2010]
 
-Quantization then maps these sampled values to discrete amplitude levels, introducing quantization error. Bit depth determines the number of levels: a 16-bit system offers 65,536 levels, while 24-bit allows over 16 million. Higher bit depths reduce quantization noise and increase dynamic range (Aldrich, 2006, pp. 2–3).
+Quantization then maps these sampled values to discrete amplitude levels, introducing quantization error. Bit depth determines the number of levels: a 16-bit system offers 65,536 levels, while 24-bit allows over 16 million. Higher bit depths reduce quantization noise and increase dynamic range (Aldrich, 2006, pp. 2–3) cite:[aldrich_digital_2006].
 
 However, quantization also imposes hard limits: any signal exceeding the representable range is clipped. Integer PCM (Pulse Code Modulation) formats store audio using fixed-point numbers, with maximum and minimum values determined by bit depth. Clipping in integer PCM is unrecoverable in the stored file; once peaks are truncated, no information about their true amplitude remains.
 
-Audio engineers choose bit depths based on the trade-off between file size, dynamic range, and noise floor. For consumer delivery, 16-bit audio remains common (e.g., CDs), while 24-bit is standard in professional production due to its improved headroom and lower noise (Pohlmann, 2010, Chapter 3).
+Audio engineers choose bit depths based on the trade-off between file size, dynamic range, and noise floor. For consumer delivery, 16-bit audio remains common (e.g., CDs), while 24-bit is standard in professional production due to its improved headroom and lower noise (Pohlmann, 2010, Chapter 3) cite:[pohlmannPrinciplesDigitalAudio2010].
 
 
 == 2. 32-bit Floating Point Encoding
 
 While integer PCM is simple and space-efficient, it is prone to irreversible clipping if signal levels exceed the fixed range. To mitigate this, professional audio workflows increasingly use 32-bit floating point encoding for intermediate processing and storage.
 
-32-bit float PCM represents each sample as a single-precision IEEE 754 floating-point number. This format separates the mantissa and exponent, providing an effectively unlimited dynamic range in practice. While the mantissa determines precision near 0, the exponent allows scaling without clipping (Zölzer, 2011, Chapters 1–2).
+32-bit float PCM represents each sample as a single-precision IEEE 754 floating-point number. This format separates the mantissa and exponent, providing an effectively unlimited dynamic range in practice. While the mantissa determines precision near 0, the exponent allows scaling without clipping (Zölzer, 2011, Chapters 1–2) cite:[zolzer_dafx_2011]
+.
 
-However, this flexibility comes with important caveats. First, although 32-bit float can store over-range values (i.e., greater than ±1.0), if clipping occurred during analog-to-digital conversion or in earlier integer stages, those clipped peaks remain flat-topped in the signal. Float cannot magically recover the lost shape. Instead, it prevents further clipping during processing (Pohlmann, 2010, Chapter 4).
+However, this flexibility comes with important caveats. First, although 32-bit float can store over-range values (i.e., greater than ±1.0), if clipping occurred during analog-to-digital conversion or in earlier integer stages, those clipped peaks remain flat-topped in the signal. Float cannot magically recover the lost shape. Instead, it prevents further clipping during processing (Pohlmann, 2010, Chapter 4) cite:[pohlmannPrinciplesDigitalAudio2010]
+.
 
-Second, the numerical precision of 32-bit float is not uniform across all values. Approximately 50% of its representable "space" lies between -1.0 and +1.0, where the mantissa has maximum granularity. Values outside this range lose precision, as the exponent grows but mantissa bits remain constant (Zölzer, 2011). This can result in around 15–20% overhead compared to well-normalized integer PCM with no perceptible gain in quality. Optimization strategies often split workflows: integer PCM for delivery, 32-bit float for editing.
+Second, the numerical precision of 32-bit float is not uniform across all values. Approximately 50% of its representable "space" lies between -1.0 and +1.0, where the mantissa has maximum granularity. Values outside this range lose precision, as the exponent grows but mantissa bits remain constant cite:[zolzer_dafx_2011]
+. This can result in around 15–20% overhead compared to well-normalized integer PCM with no perceptible gain in quality. Optimization strategies often split workflows: integer PCM for delivery, 32-bit float for editing.
 
-Finally, using 32-bit float does not prevent other forms of signal degradation, such as quantization artifacts or synthetic generation errors where successive samples share the same value. Such "plateauing" may mimic clipping in appearance and effect, even without saturating at ±1.0. Identifying these pseudo-clipping regions is critical for robust detection algorithms (Lyons, 2010; Oppenheim & Schafer, 2010).
+Finally, using 32-bit float does not prevent other forms of signal degradation, such as quantization artifacts or synthetic generation errors where successive samples share the same value. Such "plateauing" may mimic clipping in appearance and effect, even without saturating at ±1.0. Identifying these pseudo-clipping regions is critical for robust detection algorithms (Lyons, 2010; Oppenheim & Schafer, 2010) cite:[lyons_understanding_2010,oppenheim_discrete-time_2010]
+.
 
 == 3. Multichannel and Multigain Recording
 
 Modern recording systems often involve multiple channels: stereo, surround, or immersive formats with dozens of discrete audio tracks. Each channel may originate from a different microphone, with independent gain settings. This multichannel context introduces both opportunity and complexity for clipping detection and declipping.
 
-On the one hand, redundant or correlated content across channels can aid in reconstructing clipped regions. If one microphone clipped while another preserved the transient, the intact signal can inform restoration (Rumsey & McCormick, 2009, Chapters 9–10). On the other hand, differences in mic placement, directionality, and noise profiles complicate straightforward substitution.
+On the one hand, redundant or correlated content across channels can aid in reconstructing clipped regions. If one microphone clipped while another preserved the transient, the intact signal can inform restoration (Rumsey & McCormick, 2009, Chapters 9–10) cite:[rumsey_sound_2009]
+. On the other hand, differences in mic placement, directionality, and noise profiles complicate straightforward substitution.
 
 Multigain workflows exacerbate this. In field recording, engineers may intentionally record duplicate channels at different gains—one optimized for quiet passages, another to capture loud peaks without clipping. Declipping software can use these "safety" channels as references. However, this requires precise time alignment (frame synchrony) to avoid phase artifacts.
 
-Thus, any clipping-detection system must handle multichannel files, offering per-channel analysis while preserving synchronization. Incremental or streaming processing becomes essential for long recordings or memory-constrained environments. Frame-based design, with adjustable window and hop sizes, supports these requirements (Zölzer, 2011).
+Thus, any clipping-detection system must handle multichannel files, offering per-channel analysis while preserving synchronization. Incremental or streaming processing becomes essential for long recordings or memory-constrained environments. Frame-based design, with adjustable window and hop sizes, supports these requirements (Zölzer, 2011) cite:[zolzer_dafx_2011]
+.
 
 == 4. Clipping in Speech Recordings
 
 Clipping occurs when signal levels exceed the maximum representable range of the recording system. In integer PCM, this results in hard-limited waveforms where peaks are truncated to ±1.0 (normalized scale). In 32-bit float PCM, values can exceed ±1.0 without clipping at the storage stage—but if analog or earlier digital stages clipped, the flattened waveform shape remains.
 
-Clipped speech exhibits distinctive artifacts: harshness, distortion, and loss of intelligibility. Flat-topped waveforms lose high-frequency content critical for consonant clarity (Godsill & Rayner, 1998). Restoration requires estimating the lost peak shapes.
+Clipped speech exhibits distinctive artifacts: harshness, distortion, and loss of intelligibility. Flat-topped waveforms lose high-frequency content critical for consonant clarity (Godsill & Rayner, 1998) cite:[godsill_digital_1998]
+. Restoration requires estimating the lost peak shapes.
 
-It's important to distinguish true clipping from other "flattening" phenomena. For example, quantization error in low-bit-depth audio can produce plateaus—consecutive samples at the same value—even well below ±1.0. Synthetic audio generation errors or dithering mistakes can also introduce unnatural constant regions. Although these aren't clipped in the strict sense, they degrade perceived quality similarly and must be treated carefully (Lyons, 2010; Oppenheim & Schafer, 2010).
+It's important to distinguish true clipping from other "flattening" phenomena. For example, quantization error in low-bit-depth audio can produce plateaus—consecutive samples at the same value—even well below ±1.0. Synthetic audio generation errors or dithering mistakes can also introduce unnatural constant regions. Although these aren't clipped in the strict sense, they degrade perceived quality similarly and must be treated carefully (Lyons, 2010; Oppenheim & Schafer, 2010) cite:[lyons_understanding_2010,oppenheim_discrete-time_2010]
+.
 
 Further, some software or hardware systems apply post-clipping limiting, replacing over-range values with ±1.0 exactly, creating unmistakable "flat surfaces" in the waveform. In other systems, "overfilled" samples exceeding ±1.0 may be retained in 32-bit float files without modification, encoding the clipped peaks explicitly. Detection algorithms must handle both scenarios, identifying true clipping regardless of representation.
 
@@ -78,21 +86,26 @@ Recognizing these varied forms of amplitude flattening is crucial for robust cli
 
 Audio file formats vary in their support for floating-point data. WAV and AIFF both support 32-bit float encoding as an extension of their original integer PCM structures. Broadcast Wave Format (BWF) includes metadata for multichannel synchrony, timecode, and clip markers.
 
-32-bit float WAV files are especially popular in field recording because they offer "insurance" against unexpected gain staging errors: even if the recorded signal exceeds ±1.0, the file can store those over-range samples losslessly. However, this only helps if the clipping did not occur in the analog front end. Once the preamp or ADC has clipped, the waveform shape is already destroyed (Pohlmann, 2010).
+32-bit float WAV files are especially popular in field recording because they offer "insurance" against unexpected gain staging errors: even if the recorded signal exceeds ±1.0, the file can store those over-range samples losslessly. However, this only helps if the clipping did not occur in the analog front end. Once the preamp or ADC has clipped, the waveform shape is already destroyed (Pohlmann, 2010) cite:[pohlmannPrinciplesDigitalAudio2010]
+.
 
-Metadata in professional formats can also aid declipping workflows. Channel labels, gain settings, and time alignment cues allow intelligent multichannel reconstruction. For example, a software tool might automatically identify the best-exposed channel for a clipped transient and substitute or blend it. Supporting these features requires bit-depth-agnostic design capable of handling any underlying subtype (Zölzer, 2011; Self, 2012).
+Metadata in professional formats can also aid declipping workflows. Channel labels, gain settings, and time alignment cues allow intelligent multichannel reconstruction. For example, a software tool might automatically identify the best-exposed channel for a clipped transient and substitute or blend it. Supporting these features requires bit-depth-agnostic design capable of handling any underlying subtype (Zölzer, 2011; Self, 2012) cite:[zolzer_dafx_2011,self_audio_2012]
+.
 
 In practice, robust audio restoration software must support reading and writing multiple formats and bit depths, converting between them as needed. Supporting 32-bit float output allows retaining unclipped results with maximum headroom after processing.
 
 == 6. Frame-based Signal Processing
 
-Frame-based processing is a standard approach in digital audio and speech applications. Signals are divided into short, overlapping frames—typically 10 to 100 milliseconds in duration. This windowing supports time-local analysis while maintaining temporal continuity (Lyons, 2010; Oppenheim & Schafer, 2010).
+Frame-based processing is a standard approach in digital audio and speech applications. Signals are divided into short, overlapping frames—typically 10 to 100 milliseconds in duration. This windowing supports time-local analysis while maintaining temporal continuity (Lyons, 2010; Oppenheim & Schafer, 2010) cite:[lyons_understanding_2010,oppenheim_discrete-time_2010]
+.
 
-Frame size and hop size (the step between successive frames) are critical design parameters. Smaller frames improve time resolution, aiding precise clipping detection and reconstruction at transient locations. However, small frames increase processing overhead and memory usage. Larger frames reduce computational cost but risk smearing temporal features (Zölzer, 2011).
+Frame size and hop size (the step between successive frames) are critical design parameters. Smaller frames improve time resolution, aiding precise clipping detection and reconstruction at transient locations. However, small frames increase processing overhead and memory usage. Larger frames reduce computational cost but risk smearing temporal features (Zölzer, 2011) cite:[zolzer_dafx_2011]
+.
 
 For declipping, frame-based design supports incremental, streaming-friendly operation. Long recordings can be processed in a memory-efficient manner. Sliding windows allow overlap-add reconstruction strategies, smoothing discontinuities at frame edges. Detection of clipping can also leverage frame-local statistics: sharp transitions, flat regions at thresholds, or plateauing can all be identified more reliably in short windows.
 
-Moreover, in multichannel contexts, frame-level synchronization is essential. Aligning frames across channels enables gain-matching and selective substitution from unclipped references. Advanced systems may adapt frame size dynamically, balancing resolution against speed and memory constraints (Self, 2012).
+Moreover, in multichannel contexts, frame-level synchronization is essential. Aligning frames across channels enables gain-matching and selective substitution from unclipped references. Advanced systems may adapt frame size dynamically, balancing resolution against speed and memory constraints (Self, 2012) cite:[self_audio_2012]
+.
 
 == 7. Declipping Techniques: A Brief Overview
 
@@ -100,11 +113,13 @@ Declipping seeks to restore audio signals whose peaks were truncated by clipping
 
 === 7.1 Predictive methods
 
-use statistical or machine learning models trained on large corpora of clean audio to predict plausible replacements for missing peaks (Godsill & Rayner, 1998). While effective in some contexts, these approaches risk introducing content not present in the original recording—problematic for archival restoration where authenticity is paramount.
+use statistical or machine learning models trained on large corpora of clean audio to predict plausible replacements for missing peaks (Godsill & Rayner, 1998) cite:[godsill_digital_1998]
+. While effective in some contexts, these approaches risk introducing content not present in the original recording—problematic for archival restoration where authenticity is paramount.
 
 === 7.2 Reconstruction-based methods
 
-treat clipped samples as missing data in an inverse problem. They solve for the most plausible signal consistent with observed unclipped regions, often using sparsity priors, convex optimization, or constrained interpolation (Zölzer, 2011). This class of methods is well suited for speech and music restoration where preserving the original character is crucial.
+treat clipped samples as missing data in an inverse problem. They solve for the most plausible signal consistent with observed unclipped regions, often using sparsity priors, convex optimization, or constrained interpolation (Zölzer, 2011) cite:[zolzer_dafx_2011]
+. This class of methods is well suited for speech and music restoration where preserving the original character is crucial.
 
 === 7.3 Noise-based approaches
 
@@ -117,22 +132,6 @@ may combine noise shaping, reconstruction, and predictive elements. However, det
 For this project, the emphasis is on bit-depth-agnostic detection and reconstruction-based declipping. The system must identify clipped regions even when they appear as ±1.0 limits in normalized float or as plateaus from quantization error. It must then reconstruct these regions incrementally, supporting multichannel alignment, customizable frame parameters, and 32-bit float output to preserve restored headroom.
 
 == 8. Bibliography
-
-Aldrich, R. (2006). _Digital Audio for Engineers_ (Chapters 2, 3). Elsevier.
-
-Godsill, S. J., & Rayner, P. J. W. (1998). _Digital Audio Restoration: A Statistical Model Based Approach_. Springer.
-
-Lyons, R. G. (2010). _Understanding Digital Signal Processing_ (3rd ed., Chapters 3, 5, 10). Pearson.
-
-Oppenheim, A. V., & Schafer, R. W. (2010). _Discrete-Time Signal Processing_ (3rd ed., Chapters 2, 3, 10). Prentice Hall.
-
-Pohlmann, K. C. (2010). _Principles of Digital Audio_ (6th ed., Chapters 1, 3, 4). McGraw-Hill.
-
-Rumsey, F., & McCormick, T. (2009). _Sound and Recording: An Introduction_ (6th ed., Chapters 9, 10). Focal Press.
-
-Self, D. (2012). _Audio Engineering Explained_ (Chapter 7). Focal Press.
-
-Zölzer, U. (Ed.). (2011). _DAFX: Digital Audio Effects_ (2nd ed., Chapters 1, 2, 7, 8). Wiley.
 
 
 == References
