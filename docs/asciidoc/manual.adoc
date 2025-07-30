@@ -1,14 +1,17 @@
-= A Recorders Guide To The Anechoic Chamber
-Robin Lindqvist, Adel Mukhametshina, Pablo Rotaeta Pérez
-:toc:
-:toc-title: Table of Contents
-:toclevels: 3
-:numbered:
-:icons: font
+include::./attributes/config.adoc[]
+= A Recorded Guide to the Anechoic Chamber
+:author_1:         Robin Lindqvist, Adel Mukhametshina, Pablo Pérez Rotaeta
+:email_1:          rolindqv@kth.se, adelmu@kth.se, pabopr@kth.se
+:revnumber:        {repoversion}
+:revdate:          2025-07-28
+:revremark:        Draft
+:description: XXX
+:keywords: KEYWORDS
+
+image::{imagesdir}/kth-logo.png["KTH logo", width=200, align="center"]
 
 
-
-This guide provides researchers and technicians with comprehensive instructions and best practices for conducting experiments in the anechoic chamber at Stockholm University...
+This guide provides researchers and technicians with comprehensive instructions and best practices for conducting experiments in the anechoic chamber at Stockholm University.
 
 
 This guide provides researchers and technicians with comprehensive instructions and best practices for conducting experiments in the anechoic chamber at Stockholm University. It includes technical specifications, use cases, preparation checklists, safety guidelines and it is intended to serve as a comprehensive resource for phonetics researchers, audio engineers or any users interested in utilizing these facilities. Appendix 1, gives a brief listing of available anechoic chambers in the Nordics.
@@ -104,11 +107,23 @@ The chamber's design enables tightly controlled setups that isolate the variable
 ==== System & Software
 
 . Turn on the computer and equipment.
++
+image::{imagesdir}/su_anechoic_chamber_computer_setup.jpg["su_anechoic_chamber_computer_setup", width=200, align="center"]
++
 . Open the audio software:: Logic Pro/ Reaper/ Audacity/ Bitwig.
 . All softwares are started with 2 microphones:
 .. Mic 1 is primary - low noise level
 .. Mic 2 is secondary - 10dB lower level than mic 1- higher noise level
++
+image::{imagesdir}/SU_mics.jpeg["SU_mics", width=200, align="center"]
++
 . Check the gain level of both microphones both in Orion Studio and on the Antelope screen, it should be set to 0 - 6 dB. If necessary, calibration can be made, however the assistance of a supervisor might be required for an accurate setup.
+
+image::{imagesdir}/orion_recording_setup.jpg["orion_recording_setup", width=200, align="center"]
+
+image::{imagesdir}/su_anechoic_chamber_microphone_amplifier.jpg["su_anechoic_chamber_microphone_amplifier", width=200, align="center"]
+
+
 
 [[advanced-settings]]
 === Advanced settings
@@ -117,8 +132,13 @@ Speech technology professionals familiar with anechoic chambers might use more s
 
 . *Precise calibration* can be made with the help of the technical device to control for dB gain of the microphones.
 .. Use the device's gain control to manually adjust the input level. This typically involves turning a physical dial or button to increase or decrease the gain, followed by pressing the button to confirm the setting. This allows for fine-tuning the microphone sensitivity to match the desired input levels.
++
+image::{imagesdir}/su_anaechoic_chamber_microphone_calibrator.jpg["su_anaechoic_chamber_microphone_calibrator", width=200, align="center"]
++
 .. When using a standard 94 dB sound pressure level (SPL) calibration tone, adjust the gain so that the output signal is 12 dB below the device's clipping threshold. This ensures the microphone has adequate dynamic range and can handle louder signals without distortion.
-
++
+image::{imagesdir}/su_control_setup.jpg["su_control_setup", width=200, align="center"]
++
 . The Nexus condition amplifier has the possibility to apply a high-pass filter if the reduction of noise from ventilation is required. There are several settings available: standard, normal high-pass filter (20 Hz), and low-pass filter (120 kHz). Depending on the goals of the experiment, for example, if inverse filtering to remove vocal tract influence is needed, a high-pass filter can be beneficial to extract a clean signal.
 
 [[external-audio]]
@@ -128,7 +148,13 @@ If background noise is required for recording, to produce Lombard Speech for exa
 
 . Ensure that your personal computer has an audio jack, otherwise bring a converter.
 . Turn your attention to the Orion Studio Antelope Model
++
+image::{imagesdir}/su_external_mic_and_setup.jpg["su_external_mic_and_setup", width=200, align="center"]
++
 . Unplug the headphone jack from the Orion model
++
+image::{imagesdir}/su_audio_jack.jpg["su_audio_jack", width=200, align="center"]
++
 . Plug it into your computer and play the desired sound. This audio will then be played into the headphones present in the anechoic chamber.
 
 [NOTE]
@@ -141,7 +167,13 @@ If the external audio is required to be captured alongside the recordings from t
 
 . Fix positions of loudspeakers, microphones, and participants.
 . The fan outside of the anechoic chamber should be turned off to avoid unwanted noise during the recordings.
++
+image::{imagesdir}/SU_switcher.jpeg["SU_switcher", width=200, align="center"]
++
 . *Speaker orientation:* centered inbetwixt the microphones, the microphones angled towards the speaker's mouth with a distance of roughly 30-50 cm from the face. The speaker ought to speak slightly downwards, and not directly into the microphones to avoid capturing breath or air sounds.
++
+image::{imagesdir}/su_anaechoic_chambre_microphone_setup.jpg["su_anaechoic_chambre_microphone_setup", width=200, align="center"]
++
 . Ensure background noise remains ≤ 0 dB(A).
 . Record multiple takes for consistency and later selection.
 . Presence of a listener in the chamber if the goal is to try to capture more naturalistic speaking.
@@ -194,6 +226,9 @@ Xu, Q., & Huang, Y. (2018). _Anechoic and reverberation chambers: Theory, design
 This appendix provides an overview of academic anechoic chambers located across the Nordic countries, highlighting their specialization, capabilities, and institutional affiliations. The list below focuses on university-based facilities with documented academic use, organized by country. Each entry includes a brief description of the chamber's primary use cases and unique features, along with links to official institutional pages for further information. This reference aims to support researchers, engineers, and students in identifying suitable facilities for experimentation, collaboration, or study visits across the region.
 
 For convenience and spatial context, a companion Google Maps list has also been created: *Anechoic Chambers in the Nordics* https://maps.app.goo.gl/8yHV6Sn35HkfLpBMA
+
+image::{imagesdir}/map_nordic_anaechoic_chambres.jpg["map_nordic_anaechoic_chambres", width=200, align="center"]
+
 
 === Sweden
 
