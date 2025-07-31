@@ -11,17 +11,36 @@ include::./attributes/config.adoc[]
 image::{imagesdir}/kth-logo.png["KTH logo", width=200, align="center"]
 
 
-This guide provides researchers and technicians with comprehensive instructions and best practices for conducting experiments in the anechoic chamber at Stockholm University.
+This guide provides researchers and technicians with comprehensive 
+instructions and best practices for conducting experiments in the 
+anechoic chamber at Stockholm University.
 
 
-This guide provides researchers and technicians with comprehensive instructions and best practices for conducting experiments in the anechoic chamber at Stockholm University. It includes technical specifications, use cases, preparation checklists, safety guidelines and it is intended to serve as a comprehensive resource for phonetics researchers, audio engineers or any users interested in utilizing these facilities. Appendix 1, gives a brief listing of available anechoic chambers in the Nordics.
+
+This guide provides researchers and technicians with comprehensive 
+instructions and best practices for conducting experiments in the 
+anechoic chamber at Stockholm University.
+It includes technical specifications, use cases, preparation checklists,
+safety guidelines and it is intended to serve as a comprehensive 
+resource for phonetics researchers, audio engineers or any users
+interested in utilizing these facilities.
+Appendix 1, gives a brief listing of available anechoic chambers in the Nordics.
 
 [[characteristics]]
 == Characteristics of the anechoic chamber
 
-The anechoic chamber is a studio designed to completely absorb sound reflections and to be insulated from external sources of noise. Thus, it is very silent and has virtually no reflected signals (i.e. room acoustics). The chamber may be used for speech recordings that require highly controlled acoustic conditions approximating so-called "free field" conditions.
+The anechoic chamber is a studio designed to completely absorb
+sound reflections and to be insulated from external sources of noise.
+Thus, it is very silent and has virtually no reflected signals (i.e. room acoustics).
+The chamber may be used for speech recordings that require highly 
+controlled acoustic conditions approximating so-called "free field" conditions.
 
-In the case of shielded anechoic chambers, this includes the complete absorption of electromagnetic reflections, so experiments involving radiation patterns and gain can be conducted. This is not the case of the anechoic chamber at Stockholm University, but a shielded facility is available at KTH. See section 4.
+
+In the case of shielded anechoic chambers,
+this includes the complete absorption of electromagnetic reflections,
+so experiments involving radiation patterns and gain can be conducted.
+This is not the case of the anechoic chamber at Stockholm University,
+but a shielded facility is available at KTH. See section 4.
 
 [[technology]]
 == Specific Technology available at SU
@@ -36,14 +55,31 @@ In the case of shielded anechoic chambers, this includes the complete absorption
 |EMC/Electrical safety |Unshielded, no fixed power outlets, cable duct
 |===
 
-The studio is equipped with state-of-the-art microphones and a high quality audio interface. For most recordings, they are using Brüel & Kjær 1/2″ free-field omnidirectional microphones, one of type 4955 (1V/Pa) and one of type 4190 (0.316V/Pa). The 4190 is equipped with a preamplifier of type 2669. The microphones are connected to a Brüel & Kjær NEXUS conditioning amplifier (Type 2692), which in turn is connected to a Orion Studio synergy core antelope model. They are primarily using the REAPER/Logic Pro digital audio workstation software for the recordings. Reverberation time is less than 1 second for 96 dB. Two walls of the anechoic chamber are tilted to reduce the standing waves which makes it perfect for speech related experiments.
+The studio is equipped with state-of-the-art microphones and 
+a high quality audio interface.
+For most recordings,
+they are using Brüel & Kjær 1/2″ free-field omnidirectional microphones,
+one of type 4955 (1V/Pa) and one of type 4190 (0.316V/Pa).
+The 4190 is equipped with a preamplifier of type 2669.
+The microphones are connected to a Brüel & Kjær NEXUS conditioning
+amplifier (Type 2692), 
+which in turn is connected to a Orion Studio synergy core antelope model.
+They are primarily using the REAPER/Logic Pro digital audio workstation
+software for the recordings.
+Reverberation time is less than 1 second for 96 dB.
+Two walls of the anechoic chamber are tilted to reduce the standing
+waves which makes it perfect for speech related experiments.
 
-All recording sessions can be monitored from the control room outside the anechoic chamber, using a TV monitor and headphones/speakers. In addition, an audio intercom can be used to allow two–way communication between subject and the experiment leader.
+All recording sessions can be monitored from the control room outside 
+the anechoic chamber, using a TV monitor and headphones/speakers.
+In addition, an audio intercom can be used to allow two–way 
+communication between subject and the experiment leader.
 
 [[contact]]
 == Contact & Booking
 
-For information and booking please contact the Director of the Phonetics Laboratory which as of June 2025:
+For information and booking please contact the Director of the
+Phonetics Laboratory which as of June 2025:
 
 === Primary:
 * *Mattias Heldner*
@@ -57,7 +93,11 @@ For information and booking please contact the Director of the Phonetics Laborat
 
 [WARNING]
 ====
-If this information proves to be outdated, kindly refer to the page below. Stockholm university is currently migrating their website to a different host, thus the link below might be outdated if accessed after 25th of June, 2025.
+If this information proves to be outdated,
+kindly refer to the page below. 
+Stockholm university is currently migrating their website 
+to a different host, thus the link below might be outdated if 
+accessed after 25th of June, 2025.
 
 https://www.su.se/phonetics-laboratory/contact
 ====
@@ -65,12 +105,16 @@ https://www.su.se/phonetics-laboratory/contact
 [[use-cases]]
 == What might it be useful for?
 
-The Anechoic Chamber at Stockholm University is a not shielded one. Check below whether your area of interest is better suited for the Shielded Anechoic Chamber at KTH.
+The Anechoic Chamber at Stockholm University is a not shielded one.
+Check below whether your area of interest is better suited for the
+Shielded Anechoic Chamber at KTH.
 
 [[su-chamber]]
 === Not Shielded Anechoic Chamber (at Stockholm University)
 
-*Linguistics:* Experiments in Linguistics when speech recording are required to have no background noise or when the background noise level has to be accurately controlled.
+*Linguistics:* Experiments in Linguistics when speech recording are 
+required to have no background noise or when the background noise level
+has to be accurately controlled.
 
 *Experiment types:*
 
@@ -85,7 +129,10 @@ The Anechoic Chamber at Stockholm University is a not shielded one. Check below 
 [[kth-chamber]]
 === Shielded Anechoic Chamber (at KTH)
 
-*Electromagnetic engineering:* Experiments related to radiation and accurate characterization of antennas and other devices dependent on electromagnetic reflections.
+*Electromagnetic engineering:* Experiments related to radiation and
+accurate characterization of antennas and other devices dependent on 
+electromagnetic reflections.
+
 
 *Experiment types:*
 
@@ -102,7 +149,9 @@ The Anechoic Chamber at Stockholm University is a not shielded one. Check below 
 [[experimental-setups]]
 === Experimental setups
 
-The chamber's design enables tightly controlled setups that isolate the variable of interest — often critical in psychoacoustic or phonetic experiments
+The chamber's design enables tightly controlled setups that isolate the
+variable of interest — often critical in psychoacoustic 
+or phonetic experiments.
 
 ==== System & Software
 
@@ -117,7 +166,10 @@ image::{imagesdir}/su_anechoic_chamber_computer_setup.jpg["su_anechoic_chamber_c
 +
 image::{imagesdir}/SU_mics.jpeg["SU_mics", width=200, align="center"]
 +
-. Check the gain level of both microphones both in Orion Studio and on the Antelope screen, it should be set to 0 - 6 dB. If necessary, calibration can be made, however the assistance of a supervisor might be required for an accurate setup.
+. Check the gain level of both microphones both in Orion Studio and on
+the Antelope screen, it should be set to 0 - 6 dB.
+If necessary, calibration can be made, however the assistance of
+a supervisor might be required for an accurate setup.
 
 image::{imagesdir}/orion_recording_setup.jpg["orion_recording_setup", width=200, align="center"]
 
@@ -128,25 +180,48 @@ image::{imagesdir}/su_anechoic_chamber_microphone_amplifier.jpg["su_anechoic_cha
 [[advanced-settings]]
 === Advanced settings
 
-Speech technology professionals familiar with anechoic chambers might use more specific adjustments for analysis.
+Speech technology professionals familiar with anechoic chambers might
+use more specific adjustments for analysis.
 
-. *Precise calibration* can be made with the help of the technical device to control for dB gain of the microphones.
-.. Use the device's gain control to manually adjust the input level. This typically involves turning a physical dial or button to increase or decrease the gain, followed by pressing the button to confirm the setting. This allows for fine-tuning the microphone sensitivity to match the desired input levels.
+. *Precise calibration* can be made with the help of the technical 
+device to control for dB gain of the microphones.
+
+.. Use the device's gain control to manually adjust the input level.
+This typically involves turning a physical dial or button to increase 
+or decrease the gain, followed by pressing the button to confirm the setting.
+This allows for fine-tuning the microphone sensitivity to match the 
+desired input levels.
+
 +
 image::{imagesdir}/su_anaechoic_chamber_microphone_calibrator.jpg["su_anaechoic_chamber_microphone_calibrator", width=200, align="center"]
 +
-.. When using a standard 94 dB sound pressure level (SPL) calibration tone, adjust the gain so that the output signal is 12 dB below the device's clipping threshold. This ensures the microphone has adequate dynamic range and can handle louder signals without distortion.
+.. When using a standard 94 dB sound pressure level (SPL) calibration tone,
+adjust the gain so that the output signal is 12 dB below the device's
+clipping threshold.
+This ensures the microphone has adequate dynamic range and can handle 
+louder signals without distortion.
+
 +
 image::{imagesdir}/su_control_setup.jpg["su_control_setup", width=200, align="center"]
 +
-. The Nexus condition amplifier has the possibility to apply a high-pass filter if the reduction of noise from ventilation is required. There are several settings available: standard, normal high-pass filter (20 Hz), and low-pass filter (120 kHz). Depending on the goals of the experiment, for example, if inverse filtering to remove vocal tract influence is needed, a high-pass filter can be beneficial to extract a clean signal.
+. The Nexus condition amplifier has the possibility to apply a
+high-pass filter if the reduction of noise from ventilation is required.
+There are several settings available: standard,
+normal high-pass filter (20 Hz), and low-pass filter (120 kHz).
+Depending on the goals of the experiment, for example,
+if inverse filtering to remove vocal tract influence is needed, 
+a high-pass filter can be beneficial to extract a clean signal.
 
 [[external-audio]]
 === External audio
 
-If background noise is required for recording, to produce Lombard Speech for example, a computer may be connected to the Orion Studio Antelope Model.
+If background noise is required for recording,
+to produce Lombard Speech for example,
+a computer may be connected to the Orion Studio Antelope Model.
 
-. Ensure that your personal computer has an audio jack, otherwise bring a converter.
+. Ensure that your personal computer has an audio jack,
+otherwise bring a converter.
+
 . Turn your attention to the Orion Studio Antelope Model
 +
 image::{imagesdir}/su_external_mic_and_setup.jpg["su_external_mic_and_setup", width=200, align="center"]
@@ -155,58 +230,85 @@ image::{imagesdir}/su_external_mic_and_setup.jpg["su_external_mic_and_setup", wi
 +
 image::{imagesdir}/su_audio_jack.jpg["su_audio_jack", width=200, align="center"]
 +
-. Plug it into your computer and play the desired sound. This audio will then be played into the headphones present in the anechoic chamber.
+. Plug it into your computer and play the desired sound.
+This audio will then be played into the headphones present in
+the anechoic chamber.
 
 [NOTE]
 ====
-If the external audio is required to be captured alongside the recordings from the chamber, you can either sync it manually and insert it to your DAW of choice. Or, the station can be set up in a way that captures both at once, the setup is however rather intricate and falls outside of the scope of this manual.
+If the external audio is required to be captured alongside 
+the recordings from the chamber,
+you can either sync it manually and insert it to your DAW of choice.
+Or, the station can be set up in a way that captures both at once,
+the setup is however rather intricate and falls outside
+of the scope of this manual.
 ====
 
 [[environmental-control]]
 === Environmental control
 
 . Fix positions of loudspeakers, microphones, and participants.
-. The fan outside of the anechoic chamber should be turned off to avoid unwanted noise during the recordings.
+. The fan outside of the anechoic chamber should be turned off to 
+avoid unwanted noise during the recordings.
+
 +
 image::{imagesdir}/SU_switcher.jpeg["SU_switcher", width=200, align="center"]
 +
-. *Speaker orientation:* centered inbetwixt the microphones, the microphones angled towards the speaker's mouth with a distance of roughly 30-50 cm from the face. The speaker ought to speak slightly downwards, and not directly into the microphones to avoid capturing breath or air sounds.
+. *Speaker orientation:* centered inbetwixt the microphones, 
+the microphones angled towards the speaker's mouth with a distance 
+of roughly 30-50 cm from the face.
+The speaker ought to speak slightly downwards,
+and not directly into the microphones to avoid capturing breath or air sounds.
 +
 image::{imagesdir}/su_anaechoic_chambre_microphone_setup.jpg["su_anaechoic_chambre_microphone_setup", width=200, align="center"]
 +
 . Ensure background noise remains ≤ 0 dB(A).
 . Record multiple takes for consistency and later selection.
-. Presence of a listener in the chamber if the goal is to try to capture more naturalistic speaking.
+. Presence of a listener in the chamber if the goal is to try to 
+capture more naturalistic speaking.
 
 [[special-considerations]]
 === Special Considerations
 
-. Avoid speaking, moving abruptly, or operating noisy equipment nearby (add no high heels)
+. Avoid speaking, moving abruptly,
+or operating noisy equipment nearby (add no high heels)
 . Absolute silence is required inside and around the chamber during recordings
 . Book in advance through the designated contact
 . Handle acoustic foam with care, do not touch the walls of the chamber
-. If you feel dizzy or unwell, exit the chamber immediately and take a break
-. Doors must be fully closed during sessions to maintain acoustic isolation (ADD: FAN TURNED OFF, HANDLE TURNED UPWARDS)
+. If you feel dizzy or unwell,
+exit the chamber immediately and take a break
+. Doors must be fully closed during sessions to maintain acoustic
+isolation and the ventilation must be turned off
 . No food, drink, or outdoor shoes inside
-. Avoid bringing unnecessary electronic devices that may emit noise, if a device, like a phone, is required ensure that the sound is off.
-. Maintain fixed positions for speakers, microphones, and participants (ADD: IF READING FROM PAPER, FULLY FINISH SENTENCE BEFORE TURNING THE PAGE)
+. Avoid bringing unnecessary electronic devices that may emit noise,
+if a device, like a phone, is required ensure that the sound is off.
+. Maintain fixed positions for speakers, microphones,
+and participants should finish reading the paper,
+before turning it.
 . Verify calibration and orientation before data collection
 . Record multiple takes to ensure reliable data
 . Always power off and disconnect equipment properly after use
 
 === Preferred editing tool
 
-*Logic Pro*, running on macOS. This is the recommended DAW (Digital Audio Workstation) for post-processing recordings made in the anechoic chamber, particularly for users familiar with Apple's audio production ecosystem.
+*Logic Pro*, running on macOS. 
+This is the recommended DAW (Digital Audio Workstation) for 
+post-processing recordings made in the anechoic chamber,
+particularly for users familiar with Apple's audio production ecosystem.
 
 *Other audio softwares available:* Reaper/ Audacity/ Bitwig.
 
 [[good-praxis]]
 === Good praxis
 
-. Plan experiments in detail beforehand to minimize time in the chamber and avoid mistakes during recording.
-. Arrive early to check equipment, software, and stimuli before your booking starts
-. Label your recordings clearly (date, session, speaker ID, etc.) to avoid confusion during analysis
-. Perform a test recording before starting the main session to verify signal quality and levels
+. Plan experiments in detail beforehand to minimize time in 
+the chamber and avoid mistakes during recording.
+. Arrive early to check equipment, software, 
+and stimuli before your booking starts
+. Label your recordings clearly (date, session, speaker ID, etc.)
+to avoid confusion during analysis
+. Perform a test recording before starting the main session 
+to verify signal quality and levels
 . Use proper mic technique—consistent distance and angle for all recordings
 . Notify staff of any issues or damage immediately after your session
 .. Train new users before the experiment
@@ -223,9 +325,21 @@ Xu, Q., & Huang, Y. (2018). _Anechoic and reverberation chambers: Theory, design
 [appendix]
 == Appendix I: Academic Anechoic Chambers in the Nordics
 
-This appendix provides an overview of academic anechoic chambers located across the Nordic countries, highlighting their specialization, capabilities, and institutional affiliations. The list below focuses on university-based facilities with documented academic use, organized by country. Each entry includes a brief description of the chamber's primary use cases and unique features, along with links to official institutional pages for further information. This reference aims to support researchers, engineers, and students in identifying suitable facilities for experimentation, collaboration, or study visits across the region.
+This appendix provides an overview of academic anechoic chambers located
+across the Nordic countries, highlighting their specialization,
+capabilities, and institutional affiliations.
+The list below focuses on university-based facilities 
+with documented academic use, organized by country.
+Each entry includes a brief description of the chamber's 
+primary use cases and unique features, along with links to official 
+institutional pages for further information. 
+This reference aims to support researchers, engineers,
+and students in identifying suitable facilities for experimentation,
+collaboration, or study visits across the region.
 
-For convenience and spatial context, a companion Google Maps list has also been created: *Anechoic Chambers in the Nordics* https://maps.app.goo.gl/8yHV6Sn35HkfLpBMA
+For convenience and spatial context,
+a companion Google Maps list has also been created:
+*Anechoic Chambers in the Nordics* https://maps.app.goo.gl/8yHV6Sn35HkfLpBMA
 
 image::{imagesdir}/map_nordic_anaechoic_chambres.jpg["map_nordic_anaechoic_chambres", width=200, align="center"]
 
@@ -233,60 +347,97 @@ image::{imagesdir}/map_nordic_anaechoic_chambres.jpg["map_nordic_anaechoic_chamb
 === Sweden
 
 ==== Stockholm University at the Phonetics Lab
-*Specialization:* Speech science, phonetics, and psychoacoustics. Optimized for free-field speech recording in ultra-low noise conditions and commonly used in phonetic experiments, speech synthesis, AI training data, and perceptual studies.
+*Specialization:* Speech science, phonetics, and psychoacoustics.
+Optimized for free-field speech recording in ultra-low 
+noise conditions and commonly used in phonetic experiments, 
+speech synthesis, AI training data, and perceptual studies.
 
 https://www.su.se/phonetics-laboratory/
 
 ==== Lund University at the Audio-Visual Humanities Lab
-*Specialization:* Multimodal communication and small-group interaction. The anechoic chamber can host 2–3 participants simultaneously. Is used in spoken interaction, language learning, gesture studies, and multisensory cognition research. The broader Humanities Lab, facilitates experiments that combine sound, video, motion tracking, and eye-tracking technologies.
+*Specialization:* Multimodal communication and small-group interaction.
+The anechoic chamber can host 2–3 participants simultaneously.
+Is used in spoken interaction, language learning, gesture studies, 
+and multisensory cognition research. The broader Humanities Lab,
+facilitates experiments that combine sound, video, motion tracking,
+and eye-tracking technologies.
 
 https://www.humlab.lu.se/ +
 https://www.humlab.lu.se/facilities/anechoic-chamber/
 
 ==== Örebro University Hospital at the Audiological Research Centre
-*Specialization:* Audiology and hearing science. Designed specifically for clinical and experimental audiology, including localization tests, hearing aid performance, and sound perception studies. Often supports interdisciplinary work between healthcare professionals and engineers.
+*Specialization:* Audiology and hearing science.
+Designed specifically for clinical and experimental audiology,
+including localization tests, hearing aid performance,
+and sound perception studies.
+Often supports interdisciplinary work between healthcare professionals
+and engineers.
 
 https://www.regionorebrolan.se/en/research/infrastructure-and-research-funding/research-infrastructure/
 
 ==== KTH Royal Institute of Technology at the Department in Electromagnetic Engineering
-*Specialization:* Electromagnetic testing, especially antenna measurement. Fully shielded RF anechoic chamber, used for precise radiation pattern and gain characterization. Ideal for 5G, radar, and wireless communication research.
+*Specialization:* Electromagnetic testing, especially antenna measurement.
+Fully shielded RF anechoic chamber, used for precise radiation pattern 
+and gain characterization. Ideal for 5G, radar, 
+and wireless communication research.
 
 https://www.kth.se/ee/emf/research/anechoic-chamber-1.1253211
 
 ==== Luleå University of Technology at the Electromagnetic Compatibility Lab
-*Specialization:* Electromagnetic Compatibility testing. Large shielded chamber used for radiated emission and immunity testing. Suitable for CE-marking, industrial electronics, and automotive EMC studies, serves both research and commercial certification roles.
+*Specialization:* Electromagnetic Compatibility testing.
+Large shielded chamber used for radiated emission and immunity testing.
+Suitable for CE-marking, industrial electronics, 
+and automotive EMC studies, 
+serves both research and commercial certification roles.
 
 https://www.ltu.se/en/research/research-subjects/electronic-systems/laboratories/emc-lab
 
 ==== Chalmers University of Technology at the Acoustics Lab in Gothenburg
-*Specialization:* Millimeter-wave and THz antenna systems. Ultra-wideband RF chamber optimized for cutting-edge research in mmWave/THz communication, 6G, and space-borne systems. Includes spherical and planar near-field scanners.
+*Specialization:* Millimeter-wave and THz antenna systems. 
+Ultra-wideband RF chamber optimized for cutting-edge research 
+in mmWave/THz communication, 6G, and space-borne systems. 
+Includes spherical and planar near-field scanners.
 
 https://www.chalmers.se/en/departments/ace/resources-and-collaborations/labs-and-environments/acoustics-lab/
 
 === Denmark
 
 ==== DTU Technical University of Denmark at DTU Electro
-*Specialization:* Acoustics and audio engineering. Non-shielded acoustic anechoic chamber used for loudspeaker design, psychoacoustic experiments, and sound propagation studies. For both research and industrial acoustics consulting.
+*Specialization:* Acoustics and audio engineering. 
+Non-shielded acoustic anechoic chamber used for loudspeaker design,
+psychoacoustic experiments, and sound propagation studies.
+For both research and industrial acoustics consulting.
 
 https://electro.dtu.dk/research/research-facilities/anechoic-chamber
 
 === Iceland
 
 ==== Reykjavik University at Engineering Optimization and Modeling Center (EOMC)
-*Specialization:* RF shielding and antenna measurements. Iceland's first shielded RF anechoic chamber supports antenna characterization, EMC measurements, and wireless system development.
+*Specialization:* RF shielding and antenna measurements.
+Iceland's first shielded RF anechoic chamber supports antenna characterization,
+EMC measurements, and wireless system development.
 
 http://eomc.ru.is/eoml_index.html
 
 === Finland
 
 ==== Aalto University at the Aalto Acoustics Lab
-*Specialization:* Advanced acoustic research, especially spatial and immersive audio. Features three acoustic anechoic chambers, renovated in 2019. Used for spatial audio, microphone/directivity studies (e.g., symphony recordings), and psychoacoustic research. These are integrated into a broader acoustic facility including variable reverberation room and listening booths.
+*Specialization:* Advanced acoustic research, 
+especially spatial and immersive audio.
+Features three acoustic anechoic chambers, renovated in 2019.
+Used for spatial audio, 
+microphone/directivity studies (e.g., symphony recordings), 
+and psychoacoustic research. 
+These are integrated into a broader acoustic facility including 
+variable reverberation room and listening booths.
 
 https://www.aalto.fi/en/aalto-acoustics-lab/aalto-acoustics-lab-facilities
 
 === Norway
 
 ==== Norwegian University of Science and Technology at the department of Electronic Systems (IES)
-*Specialization:* Radio frequency and antenna characterization. Large chamber equipped with a 3-axis motion controller for precise radiation pattern measurement.
+*Specialization:* Radio frequency and antenna characterization. 
+Large chamber equipped with a 3-axis motion controller for precise 
+radiation pattern measurement.
 
 https://www.ntnu.edu/ies/laboratories
