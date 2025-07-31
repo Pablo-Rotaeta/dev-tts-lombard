@@ -118,6 +118,37 @@ Notes on implementation, approximations, or reuse opportunities
 === Feature description example
 
 #Draft, definitely subject too change#
+[horizontal]
+Metadata::
+[horizontal]
+Full name:::
+Label:::
+Variable name:::
+Aliases:::
+Definition::
+[horizontal]
+Description:::
+Incremental computability:::
+Output rate:::
+Update rule:::
+.Mapping of mathematical symbols to code variables
+[horizontal]
+.Computation
+Dependencies::
+[horizontal]
+Raw sample buffer:::
+Required state variables:::
+Operations per sample:::
+Marginal cost/sample:::
+Standalone cost/sample:::
+Enabled downstream:::
+Comments:::
+
+== Feature preliminaries
+
+=== State that is always available
+
+== Features
 
 [horizontal]
 Metadata::
@@ -363,80 +394,709 @@ Status:::
 New value::
 
 [horizontal]
-Variable name::: `new_value`
-Description::: The actual scalar sample value (typically from the ADC or signal source).
+Metadata::
+
+[horizontal]
+Full name:::
+New scalar sample value.
+
+Label:::
+Short label for visualisation or logging
+
+Variable name:::
+`new_value`
+
+Aliases:::
+#Don't know as of yet TODO#
+
+Definition::
+
+[horizontal]
+Description:::
+The actual scalar sample value (typically from the ADC or signal source).
+
 Tags::: primitive
+
+Incremental computability:::
+Yes
+
+Output rate:::
+Per sample 
+
+Dependencies::
+ring buffer
+wave_reader
+
+
+[horizontal]
+Raw sample buffer:::
+Requires buffer access
+
+Required state:::
+
++
+[%header, format=csv, separator=;]
+|===
+Name; Type; Access; Notes
+name_of_state_variable; scalar / buffer; `r`, `w`, `rw`; Optional notes (e.g. on setup cost)
+|===
+
+Operations per sample:::
+A count of the operations performed per sample to achieve this feature,
+given that the required state is already available.
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation; Count
+Reads	e.g. 1 (e.g. new sample, expired sample)
+|===
+
+Marginal cost/sample:::
+O(1) - Retrieving value from read position in ring buffer.
+
+Standalone cost/sample:::
+O(1) - A read.
+
+Enabled downstream:::
+- Sample tracking
+- Max tracking
+- Min tracking
+- Visualisation
+
+Comments:::
+- Provided by the ring buffer API
+- Is not computed, is retrieved
+
+
 Status:::
 * In progress
-* Needs name (awaiting nameing scheme)
 * Needs ring buffer API for access
+
 
 Time of arrival::
 
 [horizontal]
 Variable name::: `arrival_time`
-Description::: Timestamp of the new sample (if tracked). Enables time-based processing, but not currently used.
+[horizontal]
+Metadata::
+
+[horizontal]
+Full name:::
+Arrival time of the new sample.
+
+Label:::
+Arrival_time
+
+Variable name:::
+`arrival_time`
+
+Aliases:::
+TODO
+
+Definition::
+
+[horizontal]
+Description:::
+Timestamp of the new sample (if tracked). Enables time-based processing, but not currently used.
+
 Tags::: temporal
-Status:::
-* In progress
-* Needs name (awaiting naming scheme)
-* Needs description
-* Will not be implemented in the first version of `nailon 2`
+
+Incremental computability:::
+Yes
+
+Output rate:::
+Per sample
+
+Update rule:::
+
+.Mapping of mathematical symbols to code variables
+[horizontal]
+
+.Computation
+- N/A
+
+Dependencies::
+
+[horizontal]
+Raw sample buffer:::
+Always available, but necessary to estimate arrival time for new sample.
+
+Required state variables:::
+Ring buffer
+
+Operations per sample:::
++
+[cols = "1,1", options = "header"]
+|===
+Operation	Count
+Read		1 (new_sample)
+|===
+
+Marginal cost/sample:::
+O(1)
+
+Standalone cost/sample:::
+O(n)
+
+Enabled downstream:::
+- Time estimation
+
+Comments:::
+- Will not be implemented in the first version of `nailon 2`
+
+== Feature preliminaries
+
+=== State that is always available
+
+== Features
+
 
 Count cumulative::
 
 [horizontal]
-Variable name::: `count`
-Description::: Total number of samples seen so far. Enables mean, variance, etc.
-Tags::: statistical, cumulative
 Status:::
 * In progress
 * Needs name (awaiting naming scheme)
 * Needs description
 * Needs API for access
 
+[horizontal]
+Metadata::
+[horizontal]
+Full name:::
+Count of total number of samples
+
+Label:::
+Cumulative Count
+
+Variable name:::
+`count`
+
+Aliases:::
+#TODO#
+
+Definition::
+[horizontal]
+
+Description:::
+Total number of samples seen so far. Enables mean, variance, etc.
+
+Tags::: statistical, cumulative
+
+Incremental computability:::
+Yes
+Output rate:::
+Per sample
+
+Update rule:::
+.Mapping of mathematical symbols to code variables
+[horizontal]
+
+.Computation
++
+====
+[stem]
+++++
+S_n = n_1 + n_n
+++++
+====
+
+Dependencies::
+[horizontal]
+Raw sample buffer:::
+Always available but necessary nonetheless
+
+Required state variables:::
+Ring buffer, wave reader and sample
+
+Operations per sample:::
++
+|===
+Operation	Count
+Adds		1 (update count per sample)
+|===
+
+Marginal cost/sample:::
+O(1) - incremental count update
+#TODO - fill in #
+
+Standalone cost/sample:::
+O(n) - incremental count update
+
+Enabled downstream:::
+- Calculating variance
+- Calculating mean
+
+Comments:::
+- Not feasible for an execissevly long audio source
 
 Cumulative mean::
 
 [horizontal]
-Variable name::: `cmean`
-Description::: Running mean over all samples seen so far. Depends on count.
+
+[horizontal]
+Metadata::
+[horizontal]
+Full name:::
+Cumulative count of the mean of all samples up until X point.
+
+Label:::
+Cumulative mean
+
+Variable name:::
+`cmean`
+
+Aliases:::
+#TODO#
+
+Definition::
+[horizontal]
+Description:::
+Running mean over all samples seen so far. Depends on count.
+
 Tags::: statistical, cumulative
+
+Incremental computability:::
+Yes
+
+Output rate:::
+Per sample
+
+Update rule:::
+.Mapping of mathematical symbols to code variables
+[horizontal]
+
+.Computation
+====
+[stem]
+++++
+M_n = M_{n-1} + \frac{1}{n} (x_n - M_{n-1})
+++++
+====
+
+Dependencies::
+[horizontal]
+Raw sample buffer:::
+Always available.
+
+Required state variables:::
+Ring buffer
+Count
+New sample
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+
+|===
+Operation	Count
+Read		3 (Previous mean, new sample, Cumulative count)
+Write		1 (Previous mean)
+Subtraction	1 
+Division	1
+Addition	1
+Increment	1
+|===
+
+Marginal cost/sample:::
+O(1) + Count
+
+Standalone cost/sample:::
+O(n) + Count
+
+Enabled downstream:::
+- Variance
+
+Comments:::
+
 
 Standard deviation cumulative::
 
 [horizontal]
-Variable name::: `std_cumulative`
-Description::: Running standard deviation using Welford’s method. Depends on count and cmean.
+
+[horizontal]
+Metadata::
+[horizontal]
+Full name:::
+Cumulative standard deviation
+
+Label:::
+Cumulative Standard deviation
+
+Variable name:::
+`std_cumulative`
+
+Aliases:::
+#TODO#
+
+Definition::
+[horizontal]
+Description:::
+Running standard deviation using Welford’s method. Depends on count and cmean.
+
 Tags::: statistical, cumulative
+
+Incremental computability:::
+Yes
+
+Output rate:::
+Per sample
+
+Update rule:::
+.Mapping of mathematical symbols to code variables
+[horizontal]
+.Computation
+====
+[stem]
+++++
+S_n = S_{n-1} + x_n^2
+++++
+
+[stem]
+++++
+M_n = M_{n-1} + \frac{1}{n} (x_n - M_{n-1})
+++++
+
+[stem]
+++++
+\text{Var}_n = \frac{S_n}{n} - M_n^2
+++++
+
+[stem]
+++++
+\text{std\_cumulative}_n = \sqrt{ \text{Var}_n }
+++++
+====
+
+Dependencies::
+[horizontal]
+
+Raw sample buffer:::
+Always available
+
+Required state variables:::
+- Ring buffer
+- Cumulative mean
+- Cumulative count
+- Cumulative variance
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads		4
+Write		3
+Add		3
+Subtract	1
+Multiply	2
+Divide 		2
+Square root	1
+|===
+
+Marginal cost/sample:::
+O(1) + Cumulative mean + Cumulative count + Variance + Square root
+Standalone cost/sample:::
+O(n) + Cumulative mean + Cumulative count + Variance + Square root
+
+Enabled downstream:::
+#TODO#
+
+Comments:::
+
 
 Minimum global::
 
 [horizontal]
-Variable name::: `min_global`
-Description::: Smallest value seen so far. Updated if current value is lower.
+Metadata::
+[horizontal]
+Full name:::
+Global minima
+
+Label:::
+Global_minima
+
+Variable name:::
+`min_global`
+
+Aliases:::
+#TODO#
+
+Definition::
+[horizontal]
+Description:::
+Smallest value seen so far. Updated if current value is lower.
+
 Tags::: statistical, global
+
+Incremental computability:::
+Partial
+
+Output rate:::
+On change
+
+Update rule:::
+.Mapping of mathematical symbols to code variables
+[horizontal]
+.Computation
+
+Dependencies::
+[horizontal]
+Raw sample buffer:::
+Always available.
+
+Required state variables:::
+- Minima
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation;	Count
+Reads		2 (new_sample, current_minima)
+|===
+
+Marginal cost/sample:::
+O(1) - Checking new_sample against current minima
+
+Standalone cost/sample:::
+O(n) - Checking new sample against current minima
+
+Enabled downstream:::
+- High-pass filter
+- Low-pass filter
+- Adaptive filter
+- Peak detection
+
+Comments:::
 
 Maximum global::
 
 [horizontal]
-Variable name::: `max_global`
-Description::: Largest value seen so far. Updated if current value is higher.
+[horizontal]
+Metadata::
+[horizontal]
+Full name:::
+Global maxima
+
+Label:::
+Global_maxima
+
+Variable name:::
+`max_global`
+
+Aliases:::
+#TODO#
+
+Definition::
+[horizontal]
+Description:::
+Largest value seen so far. Updated if current value is higher.
+
 Tags::: statistical, global
+
+Incremental computability:::
+Partial
+
+Output rate:::
+On change
+
+Update rule:::
+.Mapping of mathematical symbols to code variables
+[horizontal]
+.Computation
+[stem]
+++++
+g_{\text{max}} = \max(x_1, x_2, \dots, x_N)
+++++
+
+Dependencies::
+[horizontal]
+Raw sample buffer:::
+Always available.
+
+Required state variables:::
+- Ring buffer
+- New sample
+- Old global maxima
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads		2 (new sample, old global maxima)
+|===
+
+Marginal cost/sample:::
+O(1)
+
+Standalone cost/sample:::
+O(n) - Continously checking if new value
+
+Enabled downstream:::
+- Normalisation
+- Clipping detection
+
+Comments:::
+#N/A#
 
 Range global::
 
 [horizontal]
-Variable name::: `range_global`
-Description::: Difference between global max and min.
 Tags::: statistical, derived
+
+[horizontal]
+Metadata::
+
+[horizontal]
+Full name:::
+Global range
+
+Label:::
+Global_range
+
+Variable name:::
+`range_global`
+
+Aliases:::
+#TODO#
+
+Definition::
+[horizontal]
+Description:::
+Difference between global max and min.
+
+Incremental computability:::
+Partial
+
+Output rate:::
+Other
+
+Update rule:::
+.Mapping of mathematical symbols to code variables
+[horizontal]
+.Computation
+====
+[stem]
+++++
+r_g = S_{g_{\text{max}}} - S_{g_{\text{min}}}
+++++
+====
+
+Dependencies::
+[horizontal]
+Raw sample buffer:::
+Always available.
+
+Required state variables:::
+- Ring buffer
+- Global minima
+- Global maxima
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation	Count
+Reads		2
+Subs		1
+Writes		1
+|===
+
+Marginal cost/sample:::
+O(1) - Calculating the global range
+
+Standalone cost/sample:::
+O(n) - Calculating the global range
+
+Enabled downstream:::
+- Normalisation
+- Rescaling
+- Feature extraction
+
+Comments:::
 
 Zero-crossing rate::
 
 [horizontal]
-Variable name::: `zcr`
-Description::: Boolean flip when the sign of the sample changes. Requires current and previous values.
+[horizontal]
+Metadata::
+[horizontal]
+Full name:::
+Zero-crossing rate
+Label:::
+`Zero-crossing-rate`
+Variable name:::
+`zcr`
+
+Aliases:::
+#TODO#
+
+Definition::
+[horizontal]
+Description:::
+Boolean flip when the sign of the sample changes. Requires current and previous values.
+
 Tags::: temporal, pairwise
+
+Incremental computability:::
+Yes
+
+Output rate:::
+On change
+
+Update rule:::
+.Mapping of mathematical symbols to code variables
+[horizontal]
+.Computation
++
+====
+[stem]
+++++
+\text{ZC}_n = \text{ZC}_{n-1} + 
+\begin{cases}
+1 & \text{if } x_n \cdot x_{n-W} < 0 \\
+0 & \text{otherwise}
+\end{cases}
+++++
+====
+
+Dependencies::
+[horizontal]
+Raw sample buffer:::
+Always available
+
+Required state variables:::
+- Ring buffer
+- New sample
+- Expired sample
+
+Operations per sample:::
++
+[cols="1,1", options="header"]
+[%header, format=tsv]
+|===
+Operation;	Count
+Reads		2
+Mults		1
+Other		1 (< 0)
+|===
+
+Marginal cost/sample:::
+O(1) - A multiplication and a check
+
+Standalone cost/sample:::
+O(n) - Continously track states and multiply to check if sign change occured.
+
+Enabled downstream:::
+Comments:::
 
 Windowed mean::
 
@@ -603,6 +1263,7 @@ S_n = S_{n-1} - x_{n-W}^2 + x_n^2
 ++++
 \text{square_mean}_n = \frac{S_n}{W}
 ++++
+
 ====
 
 Dependencies::
