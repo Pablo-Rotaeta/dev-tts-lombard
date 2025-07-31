@@ -1,115 +1,83 @@
-# 🧩 `configs/` — Central configuration logic for Nailon
+# `configs/` — Nailon configuration component
 
-This module defines the configuration model used across all components of Nailon. It is intentionally flat, explicit, and structurally aligned with upstream validation and messaging systems.
+This directory implements the Nailon configuration model,
+used to initialise and control all pipeline components
+(sources, buffers, processors, etc).
 
+It defines a central `ProcessingConfig` object that
+holds structured sub-configs for each domain.
+These sub-configs are Python dataclasses with
+statically defined fields, default values, and explicit typing.
 
 ## Design principles
 
-- **Two-level key hierarchy only**
-  All parameters are grouped into named contexts (sections), with keys defined per context. No third-level nesting is permitted.
+* **Structured, declarative model**
+Configs are plain Python objects.
+They hold *data only*; no runtime logic or mutation.
 
-- **No semantic key overloading**
-  Keys like `source.generated` are disallowed. Instead, use unambiguous context names such as `[generated-source]`.
+* **Two-level key hierarchy**
+Configs are structured into sections
+(`sample`, `buffer`, `source`, etc.),
+each with flat key-value fields.
+No third-level nesting.
 
-- **Opaque context identifiers**
-  Section names are never parsed or split. Contexts are flat identifiers, not structured namespaces.
+* **No semantic overloading**
+Keys like `source.generated` are disallowed.
+Each section has a unique name and schema.
 
-- **Cross-language compatibility**
-  The layout supports translation into:
-  - TOML (canonical)
-  - JSON (flattened)
-  - YAML (2-level)
-  - CLI (`--section.key value`)
-  - MQTT config messaging
+* **Cross-language compatibility**
+Configs are designed to support round-trip mapping to:
 
-- **Purely declarative**
-  No parsing, mutation, or validation logic is implemented here — that is upstream responsibility.
+* TOML (canonical external format)
+* JSON (flattened)
+* YAML (2-level)
+* CLI: `--section.key value`
+* MQTT: section-based messages
 
+* **Pure input**
+The config layer performs no validation or resolution.
+That logic lives in the consuming component.
 
-## File structure
-
-```bash
-
-configs/
-├── __init__.py
-├── interface.py       # Interface or base class for config types
-├── config.py          # Primary ProcessingConfig definition
+## Contents
 
 ```
+configs/
+├── __init__.py        # Public access point (re-exports all config types)
+├── config.py          # ProcessingConfig (main aggregate config object)
+├── sample.py          # SampleConfig: sample rate and formats
+├── buffer.py          # BufferConfig: internal ring buffer settings
+├── source.py          # SourceConfig: signal input options
+├── features.py        # FeatureConfig: feature tracking parameters
+```
 
+Each file defines a self-contained sub-config with
+default values and `__str__` representation.
+These are bundled by `ProcessingConfig`.
 
-## Current contents
+## Usage
 
-### `ProcessingConfig`
+```python
+from nailon.configs import ProcessingConfig
 
-Encapsulates all core runtime parameters:
+cfg = ProcessingConfig(
+    sample=dict(rate=16000, input_dtype="i16", output_dtype="f32"),
+    source=dict(type="generated", signal="sine", freq=440, frames=100),
+    buffer=dict(size=8, backend="array"),
+)
 
-- Audio and source configuration
-- Ring buffer settings
-- Feature tracking windows
-- Signal generation options (for synthetic sources)
-- Backend behaviour and dtype resolution
+print(cfg.sample.rate)
+print(cfg.resolved_info["input"]["buffer"])
+```
 
-It exposes:
-- Explicit attributes (`.buffer_size`, `.source_type`, ...)
-- Derived fields (`.cast_sample`, `.resolved_type`)
+## Notes
 
-
-## Implementation & refactoring plan
-
-### Phase 1: Finalise in-memory model (DONE)
-- [x] Define `ProcessingConfig` as an explicit, flat, statically typed object
-- [x] Ensure compatibility with all expected consumer modules (sources, buffers, processors)
-
-
-### Phase 2: Internal structure cleanup
-- [ ] Separate section-specific config into logical views (e.g. `BufferConfigView`, `SourceConfigView`)
-- [ ] Preserve flat data model but add structured accessors
-- [ ] Formalise default handling per section (in code, not via parsing)
-
-
-### Phase 3: External config alignment
-- [ ] Define canonical TOML layout with exactly two levels
-- [ ] Map to/from Python model without loss of structure
-- [ ] Create fixtures for:
-  - TOML → Python object
-  - CLI → Python object
-  - Python object → TOML (for validation/debugging)
-
-
-### Phase 4: CLI integration (optional)
-- [ ] Lightweight parser for `--section.key=value`
-- [ ] Compose a full config object from command-line fragments
-
-
-### Phase 5: MQTT and UI bridge (OUT OF SCOPE FOR NOW)
-- [ ] Read/write config objects via MQTT topics
-- [ ] Validate and post to a Nailon web component
-- [ ] Support editing live configs from an HTML control panel
-
-This will be implemented separately and not inside the Python runtime.
-
+* Client code should import configuration types via `nailon.configs`, not individual files.
+* The `ProcessingConfig` object is the only thing passed into most runtime components.
+* Components are expected to read their section
+(`cfg.buffer`, `cfg.source`, etc.) and behave accordingly.
 
 ## Status
 
-The current model is used across all major subsystems and is stable. Further improvements will focus on modular access, external mapping, and controlled integration.
-
-
-## Usage example
-
-```python
-from configs.config import ProcessingConfig
-
-cfg = ProcessingConfig(
-	buffer_size=16,
-	source_type="generated",
-	signal="sine",
-	freq=440,
-	amplitude=12000,
-	frames=100,
-)
-
-print(cfg.buffer_size)
-print(cfg.resolved_type)
-```
-
+This component is stable and used across all Nailon pipelines.
+Future changes may extend external mappings (TOML, CLI) but
+the internal model is now fixed.

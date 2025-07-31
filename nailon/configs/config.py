@@ -1,46 +1,58 @@
 """
-Central configuration aggregator for Nailon processing pipelines.
+Defines ProcessingConfig, the aggregated configuration object for Nailon.
 
-This module defines the ProcessingConfig class, which groups all sub-configs:
-- SampleConfig (input and output dtype, sample rate)
-- BufferConfig (ring buffer dtype, size, backend)
-- SourceConfig (audio source selection and parameters)
-- FeatureConfig (analysis and tracking settings)
+This class combines subconfigs for sample format, source, buffer, and features,
+and resolves dtype/cast info used across the processing pipeline.
 
-It also resolves type and casting info needed at initialisation time for
-buffer storage and input/output casting.
+To access configuration components, use:
+    from nailon.configs import ProcessingConfig
 """
 
 import numpy as np
-from nailon.configs.interface import (
-	SampleConfig,
-	BufferConfig,
-	SourceConfig,
-	FeatureConfig,
-)
 
+from .sample   import SampleConfig
+from .source   import SourceConfig
+from .buffer   import BufferConfig
+from .features import FeatureConfig
 
-# Unified dtype specification for each supported backend
+# ─────────────────────────────────────────────────────────────────────────────
+# Unified dtype specification per backend
+#
+# For each supported logical dtype (i8/i16/i32/f32/f64), this dict defines:
+# - how it's stored in array.array
+# - how it's stored in numpy
+# - how to cast values
+# - subtype: the file-encoding string used by `soundfile` and similar libs
+#
+# Note: keys like 'input', 'processing', and 'output' are consistently used
+# throughout Nailon to refer to the role of each dtype in the pipeline.
+# ─────────────────────────────────────────────────────────────────────────────
+
 DTYPE_INFO = {
 	"i8": {
 		"array":  { "buffer": 'b', "cast": int },
-		"numpy":  { "buffer": np.int8, "cast": np.int8 }
+		"numpy":  { "buffer": np.int8, "cast": np.int8 },
+		"subtype": "pcm_s8"
 	},
 	"i16": {
 		"array":  { "buffer": 'h', "cast": int },
-		"numpy":  { "buffer": np.int16, "cast": np.int16 }
+		"numpy":  { "buffer": np.int16, "cast": np.int16 },
+		"subtype": "pcm_16"
 	},
 	"i32": {
 		"array":  { "buffer": 'i', "cast": int },
-		"numpy":  { "buffer": np.int32, "cast": np.int32 }
+		"numpy":  { "buffer": np.int32, "cast": np.int32 },
+		"subtype": "pcm_32"
 	},
 	"f32": {
 		"array":  { "buffer": 'f', "cast": float },
-		"numpy":  { "buffer": np.float32, "cast": np.float32 }
+		"numpy":  { "buffer": np.float32, "cast": np.float32 },
+		"subtype": "float"
 	},
 	"f64": {
 		"array":  { "buffer": 'd', "cast": float },
-		"numpy":  { "buffer": np.float64, "cast": np.float64 }
+		"numpy":  { "buffer": np.float64, "cast": np.float64 },
+		"subtype": "double"
 	},
 }
 
@@ -48,6 +60,18 @@ DTYPE_INFO = {
 def resolve_dtype_info(dtype: str, backend: str):
 	"""
 	Returns buffer and cast information for a dtype/backend pair.
+
+	Args:
+	    dtype (str): Logical type, e.g. 'i16'
+	    backend (str): 'array' or 'numpy'
+
+	Returns:
+	    dict[str, Any]: A dict with keys:
+	        - 'buffer': type specifier or dtype object
+	        - 'cast': a cast function (e.g. int or np.int16)
+
+	Raises:
+	    ValueError: if the combination is not supported
 	"""
 	try:
 		return DTYPE_INFO[dtype][backend]
@@ -62,23 +86,19 @@ class ProcessingConfig:
 	Encapsulates sub-configs and resolves dtype and casting behaviour
 	for internal buffer storage and external format interfaces.
 
-	Attributes:
-	    sample (SampleConfig): Input and output sample configuration.
-	    buffer (BufferConfig): Internal buffer and processing format.
-	    source (SourceConfig): Audio input source parameters.
-	    features (FeatureConfig): Feature tracking and analysis.
+	This is the main config used by pipeline entrypoints.
 	"""
 
 	def __init__(
 		self,
 		sample: SampleConfig = SampleConfig(),
-		buffer: BufferConfig = BufferConfig(),
 		source: SourceConfig = SourceConfig(),
+		buffer: BufferConfig = BufferConfig(),
 		features: FeatureConfig = FeatureConfig()
 	):
 		self.sample = sample
-		self.buffer = buffer
 		self.source = source
+		self.buffer = buffer
 		self.features = features
 
 	@property
@@ -92,6 +112,12 @@ class ProcessingConfig:
 
 		Returns:
 		    dict[str, dict[str, Any]]: keys = input, processing, output
+
+		Note:
+		    These keys refer to logical roles in the pipeline:
+		    - input: the dtype of incoming raw samples
+		    - processing: the internal buffer dtype
+		    - output: the dtype for visualisation or export
 		"""
 		backend = self.buffer.backend
 		return {
@@ -105,8 +131,8 @@ class ProcessingConfig:
 		return (
 			"ProcessingConfig(\n"
 			f"  sample:     {self.sample}\n"
-			f"  buffer:     {self.buffer}\n"
 			f"  source:     {self.source}\n"
+			f"  buffer:     {self.buffer}\n"
 			f"  features:   {self.features}\n"
 			f"  buffer specifiers: "
 			f"[input: {info['input']['buffer']}, "
