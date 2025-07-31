@@ -3,20 +3,29 @@ from typing import Optional
 
 @dataclass
 class SourceConfig:
-	"""
-	Configuration for audio input source.
+    """
+    Configuration for audio input source components.
 
-	Attributes:
-		type (str): Source type. One of: "wave", "soundfile", "generated", or "live".
-		input_filename (str): Path to file, if applicable.
-		signal (str): Type of synthetic signal to generate (e.g., "sine", "noise").
-		freq (float): Frequency in Hz (for "sine", etc).
-		amplitude (int): Peak amplitude of the generated signal.
-		frames (Optional[int]): Max number of frames to generate. None = infinite stream.
-	"""
-	type: str = "wave"
-	input_filename: str = "test_signal.wav"
-	signal: str = "sine"
-	freq: float = 440.0
-	amplitude: int = 12000
-	frames: Optional[int] = None
+    This defines the source type and any required parameters for operation.
+    Depending on the selected type, some fields may be unused.
+
+    Attributes:
+        type (str): Type of source to use. One of:
+                    - "wave": Read from 16-bit WAV file
+                    - "soundfile": Generic PCM reader via soundfile
+                    - "generated": Synthetic test signal (sine, noise)
+                    - "live": Live input from default audio device
+
+        input_filename (str): Path to input file (used for 'wave' and 'soundfile').
+        signal (str): Type of synthetic signal if type == "generated".
+                      One of: "sine", "noise"
+        freq (float): Frequency in Hz for generated signals (e.g., 440.0).
+        amplitude (int): Peak amplitude for generated signal.
+        frames (Optional[int]): Number of frames to emit. None = infinite stream.
+    """
+    type: str = "wave"
+    input_filename: str = "test_signal.wav"
+    signal: str = "sine"
+    freq: float = 440.0
+    amplitude: int = 12000
+    frames: Optional[int] = None
