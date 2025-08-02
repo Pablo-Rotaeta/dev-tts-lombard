@@ -40,8 +40,17 @@ No magic, metaprogramming, or reflection.
 
 ## Quick run
 
+
+The test file `nailon/assets/test-signal.wav` is generated using:
+
+```bash
+cd NAILONROOT
+docker run --rm -it -v "$PWD":/code/nailon  -w /code -e PYTHONPATH=/code python:3.12 python nailon/scripts/generate_to_wav.py nailon/assets/test-signal.wav
+```
+
+
 To run a demo using a prebuilt Python container
-(assuming `nailon/test_signal.wav` exists):
+(assuming `nailon/assets/test_signal.wav` exists):
 
 ```bash
 docker run --rm -it \
