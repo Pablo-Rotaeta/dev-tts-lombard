@@ -1,63 +1,86 @@
 """
 WaveSource: Sample-by-sample audio input from a WAV file.
 
-Reads mono PCM `.wav` files using the Python stdlib.
-Only 8/16/32-bit integer PCM is supported, and the file must match
-SampleConfig.input_dtype exactly.
+Reads mono PCM `.wav` files using the Python standard library.
+
+Supported formats:
+- 8, 16, or 32-bit signed integer PCM
+- Mono only
+
+The file must match `SampleConfig.input_dtype` exactly:
+no implicit casting, conversion, or channel reduction is applied.
 """
 
 import os
 import wave
 import struct
+
 from nailon.sources.interface import SampleSource
 from nailon.configs.config import ProcessingConfig
 
 
 class WaveSource(SampleSource):
 	"""
-	Pull-based source that streams samples from a PCM WAV file.
+	Stream-based sample reader for standard mono PCM WAV files.
 
-	The file must be mono and match SampleConfig.input_dtype exactly.
+	This class uses Python's built-in `wave` module to load and emit
+	raw PCM samples one by one. The input file must conform to:
+	- Mono channel layout
+	- Integer PCM format (8, 16, or 32-bit)
+	- Matching the declared `input_dtype` in ProcessingConfig.sample
+
+	No resampling, scaling, or format inference is performed.
 	"""
 
 	def __init__(self, config: ProcessingConfig):
 		self.config = config
 		self.path = config.source.input_filename
 
+		# ── Validate file path ────────────────────────────────────────────────
 		if not os.path.isfile(self.path):
-			raise FileNotFoundError(f"WAV file not found: {self.path}")
+			raise FileNotFoundError(f"WAV file not found: '{self.path}'")
 
+		# ── Open WAV file using stdlib ────────────────────────────────────────
 		self._wave = wave.open(self.path, "rb")
 
 		if self._wave.getnchannels() != 1:
-			raise ValueError("WaveSource only supports mono WAV files")
+			raise ValueError("WaveSource requires mono WAV files (1 channel only)")
 
-		# Resolve struct format from config
-		buffer_code = config.resolved_info["input"]["buffer"]  # 'b', 'h', or 'i'
+		# ── Resolve sample format from ProcessingConfig ───────────────────────
+		buffer_code = config.resolved_info["input"]["buffer"]  # e.g. 'b', 'h', 'i'
+
 		if buffer_code not in ("b", "h", "i"):
 			raise ValueError(
-				f"Unsupported input dtype for WAV: '{buffer_code}' "
-				"(only i8/i16/i32 PCM are accepted)"
+				f"Unsupported input_dtype for WAV input: '{buffer_code}'. "
+				"Only i8, i16, and i32 are supported."
 			)
 
-		self._struct_fmt = f"<{buffer_code}"
+		self._struct_fmt = f"<{buffer_code}"  # Little-endian PCM
 
+		# ── Validate bit depth consistency ────────────────────────────────────
 		expected_bytes = struct.calcsize(self._struct_fmt)
 		actual_bytes = self._wave.getsampwidth()
-		if actual_bytes != expected_bytes:
+
+		if expected_bytes != actual_bytes:
 			raise ValueError(
-				f"WAV bit depth {actual_bytes*8} does not match input_dtype "
-				f"'{config.sample.input_dtype}' ({expected_bytes*8}-bit expected)"
+				f"Mismatch between input_dtype '{config.sample.input_dtype}' "
+				f"({expected_bytes * 8}-bit) and WAV file sample width "
+				f"({actual_bytes * 8}-bit)."
 			)
 
 		self._frames_remaining = self._wave.getnframes()
 
+	# ─────────────────────────────────────────────────────────────────────────────
+
 	def pull(self) -> int:
 		"""
-		Read and return the next PCM sample as an int.
+		Return the next sample from the WAV file.
+
+		Returns:
+			int: The next integer PCM sample.
 
 		Raises:
-			StopIteration: when no more frames remain
+			StopIteration: If the end of file has been reached.
 		"""
 		if self.done():
 			raise StopIteration("End of WAV file")
@@ -67,7 +90,16 @@ class WaveSource(SampleSource):
 		return struct.unpack(self._struct_fmt, raw)[0]
 
 	def done(self) -> bool:
+		"""
+		Check if all samples have been read.
+
+		Returns:
+			bool: True if no more samples remain.
+		"""
 		return self._frames_remaining <= 0
 
 	def close(self):
+		"""
+		Close the underlying WAV file handle.
+		"""
 		self._wave.close()
