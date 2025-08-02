@@ -1,0 +1,9 @@
+# Ignore Python cache artifacts
+__pycache__/
+*.py[cod]
+*.so
+*.egg
+*.egg-info/
+*.pyd
+*.pyo
+
