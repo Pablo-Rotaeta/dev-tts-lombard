@@ -15,7 +15,7 @@ def main():
     print(f"  signal:          {cfg.signal}")
     print(f"  freq:            {cfg.freq}")
     print(f"  amplitude:       {cfg.amplitude}")
-    print(f"  frames:          {cfg.frames}")
+    print(f"  max_samples:     {cfg.max_samples}")
 
 if __name__ == "__main__":
     main()

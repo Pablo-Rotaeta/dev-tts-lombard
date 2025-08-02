@@ -61,7 +61,7 @@ from nailon.configs import ProcessingConfig
 
 cfg = ProcessingConfig(
     sample=dict(rate=16000, input_dtype="i16", output_dtype="f32"),
-    source=dict(type="generated", signal="sine", freq=440, frames=100),
+    source=dict(type="generated", signal="sine", freq=440, max_samples=32000),
     buffer=dict(size=8, backend="array"),
 )
 

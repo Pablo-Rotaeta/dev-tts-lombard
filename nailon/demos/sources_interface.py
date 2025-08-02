@@ -11,7 +11,7 @@ Intended for inspection and dev sanity checking.
 from nailon.sources.interface import SampleSource
 
 def demo():
-	print("🔌 SampleSource interface loaded:")
+	print("SampleSource interface loaded:")
 	print(f"  Type: {type(SampleSource)}")
 	print(f"  Abstract methods: {[m for m in dir(SampleSource) if m in ('pull', 'done')]}")
 

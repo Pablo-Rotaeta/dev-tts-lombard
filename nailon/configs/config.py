@@ -8,85 +8,105 @@ To access configuration components, use:
     from nailon.configs import ProcessingConfig
 """
 
-import numpy as np
-
 from .sample   import SampleConfig
 from .source   import SourceConfig
 from .buffer   import BufferConfig
-from .features import FeatureConfig
+from .feature  import FeatureConfig
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Unified dtype specification per backend
+# Unified subtype definition (independent of backend)
 #
-# For each supported logical dtype (i8/i16/i32/f32/f64), this dict defines:
-# - how it's stored in array.array
-# - how it's stored in numpy
-# - how to cast values
-# - subtype: the file-encoding string used by `soundfile` and similar libs
-#
-# Note: keys like 'input', 'processing', and 'output' are consistently used
-# throughout Nailon to refer to the role of each dtype in the pipeline.
+# This maps each supported logical dtype to its corresponding
+# file format encoding subtype (e.g., for use with soundfile).
+# These are backend-independent and used wherever external I/O
+# or file writing is performed.
 # ─────────────────────────────────────────────────────────────────────────────
 
-DTYPE_INFO = {
-	"i8": {
-		"array":  { "buffer": 'b', "cast": int },
-		"numpy":  { "buffer": np.int8, "cast": np.int8 },
-		"subtype": "pcm_s8"
-	},
-	"i16": {
-		"array":  { "buffer": 'h', "cast": int },
-		"numpy":  { "buffer": np.int16, "cast": np.int16 },
-		"subtype": "pcm_16"
-	},
-	"i32": {
-		"array":  { "buffer": 'i', "cast": int },
-		"numpy":  { "buffer": np.int32, "cast": np.int32 },
-		"subtype": "pcm_32"
-	},
-	"f32": {
-		"array":  { "buffer": 'f', "cast": float },
-		"numpy":  { "buffer": np.float32, "cast": np.float32 },
-		"subtype": "float"
-	},
-	"f64": {
-		"array":  { "buffer": 'd', "cast": float },
-		"numpy":  { "buffer": np.float64, "cast": np.float64 },
-		"subtype": "double"
-	},
+GENERAL_DTYPES = {
+	"i8":  { "subtype": 'pcm_s8' },
+	"i16": { "subtype": 'pcm_16' },
+	"i32": { "subtype": 'pcm_32' },
+	"f32": { "subtype": 'float' },
+	"f64": { "subtype": 'double' },
 }
 
 
-def resolve_dtype_info(dtype: str, backend: str):
+def resolve_dtype_info(dtype: str, backend: str) -> dict:
 	"""
 	Returns buffer and cast information for a dtype/backend pair.
 
+	This resolution is backend-specific:
+	- For `"array"`: Uses Python's built-in `array` module specifiers.
+	- For `"numpy"`: Dynamically imports NumPy and provides dtype objects.
+
 	Args:
-	    dtype (str): Logical type, e.g. 'i16'
-	    backend (str): 'array' or 'numpy'
+	    dtype (str): Logical type key, e.g. "i16", "f32"
+	    backend (str): One of: "array", "numpy"
 
 	Returns:
-	    dict[str, Any]: A dict with keys:
-	        - 'buffer': type specifier or dtype object
-	        - 'cast': a cast function (e.g. int or np.int16)
+	    dict with keys:
+	        - "buffer": either array typecode (e.g. 'h') or NumPy dtype object
+	        - "cast": callable that converts to this type
+	        - "subtype": string identifier for file I/O encoding
 
 	Raises:
-	    ValueError: if the combination is not supported
+	    ImportError: if NumPy is not available when backend == "numpy"
+	    ValueError: for unsupported dtype/backend combinations
 	"""
-	try:
-		return DTYPE_INFO[dtype][backend]
-	except KeyError:
-		raise ValueError(f"Unsupported dtype/backend combo: {dtype}/{backend}")
+
+	if backend == "array":
+		# Static mapping for array.array
+		ARRAY_DTYPES = {
+			"i8":  { "buffer": 'b', "cast": int },
+			"i16": { "buffer": 'h', "cast": int },
+			"i32": { "buffer": 'i', "cast": int },
+			"f32": { "buffer": 'f', "cast": float },
+			"f64": { "buffer": 'd', "cast": float },
+		}
+		if dtype not in ARRAY_DTYPES:
+			raise ValueError(f"Unsupported dtype for array backend: {dtype}")
+
+		return {
+			**GENERAL_DTYPES[dtype],
+			**ARRAY_DTYPES[dtype],
+		}
+
+	elif backend == "numpy":
+		try:
+			import numpy as np
+		except ImportError:
+			raise ImportError("NumPy is required for 'numpy' backend but is not installed")
+
+		NUMPY_DTYPES = {
+			"i8":  { "buffer": np.int8,    "cast": np.int8 },
+			"i16": { "buffer": np.int16,   "cast": np.int16 },
+			"i32": { "buffer": np.int32,   "cast": np.int32 },
+			"f32": { "buffer": np.float32, "cast": np.float32 },
+			"f64": { "buffer": np.float64, "cast": np.float64 },
+		}
+		if dtype not in NUMPY_DTYPES:
+			raise ValueError(f"Unsupported dtype for numpy backend: {dtype}")
+
+		return {
+			**GENERAL_DTYPES[dtype],
+			**NUMPY_DTYPES[dtype],
+		}
+
+	else:
+		raise ValueError(f"Unsupported backend: {backend}")
 
 
 class ProcessingConfig:
 	"""
 	Aggregate configuration for all parts of the Nailon pipeline.
 
-	Encapsulates sub-configs and resolves dtype and casting behaviour
-	for internal buffer storage and external format interfaces.
+	This config class encapsulates all processing components:
+	sample format, input source, buffer backend, and feature extraction.
+	It also resolves dtype handling for storage and casting.
 
-	This is the main config used by pipeline entrypoints.
+	Typical usage:
+	    cfg = ProcessingConfig()
+	    dtype_info = cfg.resolved_info["input"]  # → dict with buffer + cast
 	"""
 
 	def __init__(
@@ -102,28 +122,26 @@ class ProcessingConfig:
 		self.features = features
 
 	@property
-	def resolved_info(self):
+	def resolved_info(self) -> dict:
 		"""
-		Returns buffer/cast resolution info for each dtype role.
+		Returns buffer and cast resolution info for each dtype role.
 
-		Each entry is a dict with:
-		    - 'buffer': the type used to allocate buffer storage
-		    - 'cast': a callable used to convert values to this dtype
+		Each entry in the returned dict corresponds to a logical role
+		in the pipeline: "input", "processing", or "output".
 
 		Returns:
-		    dict[str, dict[str, Any]]: keys = input, processing, output
-
-		Note:
-		    These keys refer to logical roles in the pipeline:
-		    - input: the dtype of incoming raw samples
-		    - processing: the internal buffer dtype
-		    - output: the dtype for visualisation or export
+		    dict[str, dict[str, Any]]:
+		    {
+		        "input":      {"buffer": ..., "cast": ..., "subtype": ...},
+		        "processing": {...},
+		        "output":     {...}
+		    }
 		"""
 		backend = self.buffer.backend
 		return {
-			"input": resolve_dtype_info(self.sample.input_dtype, backend),
+			"input":      resolve_dtype_info(self.sample.input_dtype, backend),
 			"processing": resolve_dtype_info(self.buffer.processing_dtype, backend),
-			"output": resolve_dtype_info(self.sample.output_dtype, backend),
+			"output":     resolve_dtype_info(self.sample.output_dtype, backend),
 		}
 
 	def __str__(self) -> str:
@@ -142,5 +160,9 @@ class ProcessingConfig:
 			f"[input: {info['input']['cast'].__name__}, "
 			f"processing: {info['processing']['cast'].__name__}, "
 			f"output: {info['output']['cast'].__name__}]\n"
+			f"  subtypes: "
+			f"[input: {info['input']['subtype']}, "
+			f"processing: {info['processing']['subtype']}, "
+			f"output: {info['output']['subtype']}]\n"
 			")"
 		)

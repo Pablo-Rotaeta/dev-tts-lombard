@@ -32,9 +32,9 @@ def main():
 
 	print("\nResolved dtype info:")
 	for role, info in cfg.resolved_info.items():
-		print(f"  {role:<11} → buffer: {info['buffer']}, cast: {info['cast'].__name__}")
+		print(f"  {role:<11} → buffer: {info['buffer']}, cast: {info['cast'].__name__}, subtype: {info['subtype']}")
 
-	print("\n🧪 Sample cast test (value = -1.23):")
+	print("\nSample cast test (value = -1.23):")
 	for role, info in cfg.resolved_info.items():
 		casted = info["cast"](-1.23)
 		print(f"  {role:<11} → {casted!r} ({type(casted).__name__})")

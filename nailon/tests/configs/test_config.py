@@ -43,4 +43,4 @@ def test_processing_config_defaults():
 
 if __name__ == "__main__":
 	test_processing_config_defaults()
-	print("✓ ProcessingConfig defaults passed.")
+	print("ProcessingConfig defaults passed.")

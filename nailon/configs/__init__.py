@@ -8,7 +8,7 @@ Exposes all public config types from a single namespace:
 from .sample import SampleConfig
 from .source import SourceConfig
 from .buffer import BufferConfig
-from .features import FeatureConfig
+from .feature import FeatureConfig
 from .config import ProcessingConfig
 
 __all__ = [

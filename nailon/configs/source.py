@@ -21,11 +21,11 @@ class SourceConfig:
                       One of: "sine", "noise"
         freq (float): Frequency in Hz for generated signals (e.g., 440.0).
         amplitude (int): Peak amplitude for generated signal.
-        frames (Optional[int]): Number of frames to emit. None = infinite stream.
+        max_samples (Optional[int]): Number of samples to emit. None = infinite stream.
     """
     type: str = "wave"
     input_filename: str = "test_signal.wav"
     signal: str = "sine"
     freq: float = 440.0
     amplitude: int = 12000
-    frames: Optional[int] = None
+    max_samples: Optional[int] = None

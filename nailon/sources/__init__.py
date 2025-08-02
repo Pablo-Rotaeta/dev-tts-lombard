@@ -1,15 +1,21 @@
 """
-Audio input sources for Nailon2.
+`sources/` — Audio input components for Nailon
 
-This module defines pluggable, pull-based sample sources for real-time
-audio processing pipelines. Each source implements the `SampleSource`
-interface from `interface.py`, and provides a consistent `pull()`/`done()`
+This package defines pull-based sample sources that provide real-time,
+sample-by-sample audio data to the processing pipeline.
+
+All sources implement the `SampleSource` interface from `interface.py`,
+and expose a consistent:
+    pull() → int
+    done() → bool
 interaction model.
 
-Sources include:
-- File-based readers (`wave`, `soundfile`)
-- Live audio inputs (stubbed for future use)
-- Procedural generators (e.g. sine, noise)
+Supported source types include:
+- File readers (e.g., `wave`, `soundfile`)
+- Procedural generators (e.g., sine wave)
+- Live audio (stub, planned)
 
-All sources are registered and managed via `SourceConfig` settings.
+All sources emit raw integer PCM samples, typically i16 or i32,
+in accordance with `SourceConfig.input_dtype`.
 """
+
