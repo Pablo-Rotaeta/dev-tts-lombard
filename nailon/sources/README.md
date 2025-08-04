@@ -1,56 +1,84 @@
-# Nailon 2 sources
+# `sources/` — Audio input components for Nailon
 
-## Accepted audio input formats
+This directory defines Nailon's supported audio input sources,
+including file readers, live capture interfaces, and signal generators.
+All sources produce samples one-by-one and
+conform to a minimal pull-based interface.
 
-Nailon2 accepts audio input only in a **small set of explicitly supported PCM formats**, suitable for scientific speech processing and low-latency pipelines. All other formats must be converted **before** they enter the system.
+## Supported input formats
 
-### Supported formats
+Nailon accepts only
+a narrow, explicitly defined set of **uncompressed PCM audio formats**.
+This ensures low-latency operation,
+avoids implicit decoding steps, and
+guarantees reproducibility.
 
-| Format      | Description                                                                                      |
-| ----------- | ------------------------------------------------------------------------------------------------ |
-| `int8` PCM  | 8-bit signed linear PCM. Supported, but low-resolution and not recommended for most speech work. |
-| `int16` PCM | 16-bit signed linear PCM. **Default and preferred**.                                             |
-| `int32` PCM | 32-bit signed linear PCM. Used for high-resolution or clipped data.                              |
+| Format      | Description                                                                               |
+| ----------- | ----------------------------------------------------------------------------------------- |
+| `int8` PCM  | 8-bit signed linear PCM. Supported, but low resolution — use only if required.            |
+| `int16` PCM | 16-bit signed linear PCM. **Default and preferred format.**                               |
+| `int32` PCM | 32-bit signed linear PCM. Used when higher dynamic range or post-clipping data is needed. |
 
-### Upcoming additions
+Other formats must be converted **before** entering the system.
 
-* **Lossless support for `int24`**
-  We will support unpacking 24-bit PCM (3-byte) into standard `int32` integers.
-  This allows clean use of 24-bit WAV recordings from devices like Zoom H-series.
+## Planned extensions
 
-* **Selective support for `float32`**
-  Some audio hardware and APIs (e.g. JACK, some USB interfaces) record in `float32`.
-  These will be supported **only if the input values** are:
+These formats will be supported in future updates:
 
-  * Already in `float32` format **from hardware**
-  * **Bounded and linear**, e.g. in `[-1.0, 1.0]`
-  * Declared as such in `SourceConfig.input_dtype = "f32"`
+* **int64**
 
-  When accepted, `float32` data will be passed downstream **without recasting**.
+* **Lossless unpacking of `int24`**:
+3-byte PCM will be converted to `int32` while
+preserving original bit patterns.
 
+* **Selective `float32`/`float64` input**:
+Only permitted if:
 
-### Unsupported formats
+  * Provided directly by hardware or API (e.g., JACK, USB)
+  * Linearly scaled (typically to `[-1.0, 1.0]`)
+  * Explicitly declared in `SourceConfig.input_dtype = "f32"/"f64"`
+  Accepted `float32`/`float64` input will be passed downstream without recasting.
 
-Any format not listed above is unsupported. This includes:
+## Unsupported formats
 
-* Compressed formats: `mp3`, `aac`, `ogg`, etc.
-* Encapsulated non-PCM audio: `flac`, ALAC, etc.
-* Arbitrary `float32` from non-compliant sources
-* Raw or packed `int24` without preprocessing
-* `uint8`, `int64`, or mixed-format audio
+The following **will not** be accepted:
 
-Such formats **must be converted to `int16` or `int32` PCM** before ingestion.
+* Compressed audio (`mp3`, `aac`, `ogg`, etc.)
+* Containerised lossless formats (`flac`, `alac`, etc.)
+* Unbounded or unstructured `float32`
+* Packed `int24` without proper conversion
+* `uint8` or platform-specific float encodings
 
+Use external tools (e.g., `ffmpeg`, `sox`) to
+convert unsupported formats to valid PCM before use.
 
-### Processing model
+## Internal model
 
-Internally, Nailon2 assumes that all audio input is **PCM integer data**.
-Conversion to `float64` or other internal processing formats is handled **only once**, in the ring buffer or adaptor layer, under explicit control.
+All audio data in Nailon2 is assumed to be
+**integer PCM** when received.
+No implicit normalisation or scaling is applied during ingestion.
+Conversion to floating-point,
+for processing or visualisation,
+is controlled explicitly by the `BufferConfig`.
 
-This approach:
+This design:
 
-* Avoids implicit normalisation
-* Ensures reproducibility of DSP results
-* Enables low-level bit-for-bit traceability
-* Keeps all plugin interfaces clean and predictable
+* Preserves bit-exact reproducibility
+* Prevents silent format mismatches
+* Enables consistent downstream behaviour
+across platforms and runtimes
+
+## Components in this directory
+
+* `wave.py`:
+WAV file reader (standard PCM only)
+* `soundfile.py`:
+Generic PCM file reader via `soundfile`
+* `live.py`:
+Live audio from default input device
+* `generated.py`:
+Synthetic sine/test signal generator
+
+Each source implements the `SampleSource` interface and can be used interchangeably.
+Sources are configured via `SourceConfig`, typically passed through a `ProcessingConfig`.
 

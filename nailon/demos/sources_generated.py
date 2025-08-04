@@ -1,47 +1,55 @@
 """
-Demo: Use GeneratedSource to emit a short sine signal.
+Demo: Sample-by-sample signal generation using GeneratedSource.
 
-This script initialises a ProcessingConfig with a small frame count
-and input_dtype = "i8", and shows the resulting integer samples.
+This script demonstrates how to construct a full ProcessingConfig
+with a synthetic input signal, and use it to produce integer-valued
+PCM samples in real time.
+
+The output shows the first 16 samples of a 440 Hz sine wave at 8000 Hz,
+generated using i8 format.
 """
 
-from nailon.configs.config import ProcessingConfig
-from nailon.configs.interface import SampleConfig, SourceConfig
+from nailon.configs import ProcessingConfig, SampleConfig, SourceConfig
 from nailon.sources.generated import GeneratedSource
 
 
-def demo():
-	cfg = ProcessingConfig(
-		sample=SampleConfig(
-			rate=8000,
-			input_dtype="i8",
-			output_dtype="f64",
-		),
-		source=SourceConfig(
-			signal="sine",
-			freq=440.0,
-			amplitude=120,  # For i8 [-128, 127]
-			frames=16,
-		),
-	)
+def main():
+    # ── Build ProcessingConfig using explicit config objects ──────────────
+    cfg = ProcessingConfig(
+        sample=SampleConfig(
+            rate=8000,
+            input_dtype="i8"
+        ),
+        source=SourceConfig(
+            type="generated",
+            signal="sine",
+            freq=440.0,
+            amplitude=120,
+            max_samples=16
+        )
+    )
 
-	gen = GeneratedSource(cfg)
+    # ── Initialise synthetic source with config ───────────────────────────
+    source = GeneratedSource(cfg)
 
-	print("🎛️  Configured GeneratedSource (i8):")
-	print("  Rate:", cfg.sample.rate)
-	print("  Freq:", cfg.source.freq)
-	print("  Amp: ", cfg.source.amplitude)
-	print("  DType:", cfg.sample.input_dtype)
+    # ── Print config summary for verification ─────────────────────────────
+    print("Configured GeneratedSource (i8):")
+    print(f"  Rate:       {cfg.sample.rate}")
+    print(f"  Freq:       {cfg.source.freq}")
+    print(f"  Amplitude:  {cfg.source.amplitude}")
+    print(f"  DType:      {cfg.sample.input_dtype}")
+    print()
 
-	print("\n🔊 Output samples:")
-	i = 0
-	while not gen.done():
-		sample = gen.pull()
-		print(f"  [{i:02}] {sample}")
-		i += 1
+    # ── Pull and print each sample ────────────────────────────────────────
+    print("Output samples:")
+    count = 0
+    while not source.done():
+        sample = source.pull()
+        print(f"  [{count:02}] {sample}")
+        count += 1
 
-	gen.close()
+    source.close()
 
 
 if __name__ == "__main__":
-	demo()
+    main()

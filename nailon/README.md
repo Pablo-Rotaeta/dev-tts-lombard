@@ -1,122 +1,108 @@
-README
+# Nailon2
 
-Nailon2 is a framework for
-incremental, real-time, sample-by-sample audio processing,
+Nailon2 is a framework for incremental, real-time, sample-by-sample audio processing,
 designed to support interactional and human-like signal analysis.
-It builds on principles from early stream-based algorithm design
-(e.g., Knuth-style incrementality) and intentionally avoids
-the traditional offline audio processing paradigms.
+It draws on principles from stream-oriented algorithm design
+(e.g. Knuth-style incrementality) and
+deliberately avoids traditional offline batch paradigms.
 
-## ⚙️rchitectural principles
+This is the root of the Nailon2 codebase.
+All logic is organised into functional **components**,
+each responsible for a specific part of the pipeline
+(e.g. buffering, source input, signal processing).
+These components are designed for **modular deployment**,
+and align with a declarative, microservice-style runtime.
 
-This repository follows a strict
-set of infrastructural and design policies:
 
-* Encapsulation first:
-All components are designed to be
-lightweight, isolated, and modular.
-No component assumes a specific environment
-outside what is explicitly defined.
-* Language-agnostic infrastructure:
-Python is used, but not assumed.
-No virtualenvs or language-specific devtools.
-The system is fully operable via
-Docker and runs on a minimal Ubuntu base.
-* No dev tooling pipelines:
-There are no Makefiles, build scripts, or chained command runners.
-The `Dockerfile` defines and controls the environment explicitly.
-* Explicit modularity:
-Sources, buffers, and processors are
-implemented with extensibility in mind.
-Multiple interchangeable implementations are supported.
-* Microservice compatibility:
-Components can be run and tested independently,
-and can be embedded in larger systems as isolated services.
+## Architectural principles
+
+- **Encapsulation first**
+Each component is minimal, explicit, and independent.
+No shared state; no implicit dependencies.
+
+- **Declarative execution**
+Components are configured via static `ProcessingConfig` objects.
+No imperative control logic is embedded;
+execution is externally orchestrated.
+
+- **Microservice compatibility**
+All components can be run in isolation.
+They are designed to support distribution over MQTT or similar event layers.
+
+- **Strict structure, minimal tooling**
+The system has no external build tools or virtualenv requirements.
+A plain Python runtime (or container) is sufficient.
+
+- **Runtime clarity**
+All casting, conversion, and internal logic is explicit.
+No magic, metaprogramming, or reflection.
+
 
 ## Quick run
 
-To run the code using a prebuilt Python container,
-assuming your current directory holds
-the source and a WAV file named `test_signal.wav`:
 
-### Run demos
+The test file `nailon/assets/test-signal.wav` is generated using:
 
 ```bash
-docker run --rm -it \
--v "$PWD":/code/nailon  -w /code \
--e PYTHONPATH=/code python:3.12 \
-python nailon/demos/configs_config.py
+cd NAILONROOT
+docker run --rm -it -v "$PWD":/code/nailon  -w /code -e PYTHONPATH=/code python:3.12 python nailon/scripts/generate_to_wav.py nailon/assets/test-signal.wav
 ```
 
 
-This will execute the script using the official minimal Python image.
-For development or testing, build and run with a custom `Dockerfile` as needed.
-
-### Run tests
+To run a demo using a prebuilt Python container
+(assuming `nailon/assets/test_signal.wav` exists):
 
 ```bash
 docker run --rm -it \
--v "$PWD":/code/nailon  -w /code \
--e PYTHONPATH=/code python:3.12 \
-python nailon/tests/configs/test_config.py
+  -v "$PWD":/code/nailon -w /code \
+  -e PYTHONPATH=/code python:3.12 \
+  python nailon/demos/configs_config.py
 ```
+
+To run the test suite:
 
 ```bash
 docker run --rm -it \
--v "$PWD":/code/nailon  -w /code \
--e PYTHONPATH=/code python:3.12 \
-bash -c "pip install pytest && pytest nailon/tests/"
+  -v "$PWD":/code/nailon -w /code \
+  -e PYTHONPATH=/code python:3.12 \
+  bash -c "pip install pytest && pytest nailon/tests/"
 ```
 
+## Component structure
 
-
-## Structure
+All core functionality is grouped by component.
+Each component is a standalone Python package under `nailon/`.
 
 ```
 nailon/
-├── __init__.py
-├── configs/
-│   ├── __init__.py
-│   ├── interface.py         # Config interface
-│   ├── config.py            # Nailon configuration
-│
-├── sources/
-│   ├── __init__.py
-│   ├── interface.py         # SampleSource interface
-│   ├── wave_source.py
-│   ├── soundfile_source.py
-│   ├── live_source.py
-│   └── generated_source.py
-│
-├── adaptors/
-│   ├── __init__.py
-│   ├── interface.py         # Adaptor interface
-│   ├── pull_provider.py      # AudioProvider (name?) interface
-│
-├── buffers/
-│   ├── __init__.py
-│   ├── interface.py         # Buffer interface
-│   ├── ring.py
-│   └── experimental_ring.py
-│
-├── processors/
-│   ├── __init__.py
-│   ├── interface.py         # Process interface
-│   ├── mean_tracker.py
-│   └── gain_controller.py
-│
-├── visualisers/
-│   ├── __init__.py
-│   ├── interface.py         # Visualise interface
-│   ├── waveform.py
-│   ├── buffer_view.py
-│   └── mean_plot.py
-│
-├── benchmarks/
-│   ├── __init__.py
-│   ├── interface.py         # Benchmark interface
-│
-├── scripts/
-│
-├── tests/
+├── configs/        # Runtime configuration (ProcessingConfig and sub-configs)
+├── sources/        # Sample input sources (file, live, generated)
+├── buffers/        # Buffering and frame storage
+├── processors/     # Signal processing and feature tracking
+├── visualisers/    # Optional visualisation hooks (plotting, views)
+├── adaptors/       # Bridge layers between pull sources and consumers
+├── benchmarks/     # Benchmark stubs and performance tools
+├── demos/          # Scripted usage examples
+├── scripts/        # Ad hoc dev scripts
+├── tests/          # Component-specific test code
 ```
+
+Each component defines:
+
+- A clearly typed config interface
+- A minimal runtime API
+- Optional demo and test stubs
+
+## Status
+
+Nailon2 is actively developed.
+
+The current focus is on:
+
+- Finalising component boundaries
+- Locking down declarative config semantics
+- Ensuring stateless runtime compatibility for container/microservice deployment
+
+The repo will be restructured into production form when
+the architecture stabilises.
+
