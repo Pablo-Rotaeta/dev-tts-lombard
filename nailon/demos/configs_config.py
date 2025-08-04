@@ -3,16 +3,10 @@
 """
 Demo: Construction and inspection of a full ProcessingConfig object.
 
-This script demonstrates how the central configuration component is used
-in the Nailon pipeline. It shows:
-
-- How the configuration is composed from its subcomponents
-- What values are included by default
-- How resolved dtype information (for casting and buffer allocation) is obtained
-- How this configuration object is expected to behave in real use
-
-This demo uses default values only and does not simulate real pipeline data.
-Its purpose is to document and illustrate the layout and usage of configs.
+Demonstrates:
+- Config structure and defaults
+- Backend-aware dtype resolution
+- Role-specific casting, buffer types, and subtypes
 """
 
 from nailon.configs import ProcessingConfig
@@ -21,23 +15,45 @@ from nailon.configs import ProcessingConfig
 def main():
 	cfg = ProcessingConfig()
 
-	print("Full ProcessingConfig structure:")
+	print("── Full ProcessingConfig ───────────────────────────────")
 	print(cfg)
 
-	print("\nIndividual components:")
-	print("  Sample config: ", cfg.sample)
-	print("  Source config: ", cfg.source)
-	print("  Buffer config: ", cfg.buffer)
-	print("  Feature config:", cfg.features)
+	print("\n── Individual subcomponents ───────────────────────────")
+	print("  Sample config:  ", cfg.sample)
+	print("  Source config:  ", cfg.source)
+	print("  Buffer config:  ", cfg.buffer)
+	print("  Feature config: ", cfg.features)
 
-	print("\nResolved dtype info:")
-	for role, info in cfg.resolved_info.items():
-		print(f"  {role:<11} → buffer: {info['buffer']}, cast: {info['cast'].__name__}, subtype: {info['subtype']}")
+	print("\n── Resolved dtype info ────────────────────────────────")
+	print("  Each role maps to backend-specific casting/buffer spec:")
 
-	print("\nSample cast test (value = -1.23):")
-	for role, info in cfg.resolved_info.items():
-		casted = info["cast"](-1.23)
-		print(f"  {role:<11} → {casted!r} ({type(casted).__name__})")
+	roles = {
+		"input":      cfg.sample.input_dtype,
+		"processing": cfg.buffer.processing_dtype,
+		"output":     cfg.sample.output_dtype,
+	}
+	backend = cfg.buffer.backend
+
+	for role, dtype in roles.items():
+		typecode = cfg.resolve(dtype, backend, "typecode")
+		cast_fn  = cfg.resolve(dtype, backend, "cast")
+		subtype  = cfg.resolve(dtype, "soundfile", "subtype")  # always soundfile for subtype
+
+		# Get function name or repr
+		if callable(cast_fn):
+			cast_name = getattr(cast_fn, "__name__", repr(cast_fn))
+		else:
+			cast_name = repr(cast_fn)
+
+		print(f"  {role:<11} → typecode: {typecode}, cast: {cast_name}, subtype: {subtype}")
+
+	print("\n── Cast example: -1.23 →")
+	for role, dtype in roles.items():
+		cast_fn = cfg.resolve(dtype, backend, "cast")
+		if not callable(cast_fn):
+			raise TypeError(f"Resolved cast for {role} is not callable: {cast_fn!r}")
+		value = cast_fn(-1.23)
+		print(f"  {role:<11} → {value!r} ({type(value).__name__})")
 
 
 if __name__ == "__main__":

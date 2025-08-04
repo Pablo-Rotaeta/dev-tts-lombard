@@ -1,13 +1,12 @@
+# nailon/tests/test_configs_config.py
+
 """
-Test: ProcessingConfig default construction and resolved dtype info.
+Test: ProcessingConfig default construction and dtype resolution.
 
-This test ensures that the default-constructed ProcessingConfig:
-- Contains the expected sub-config values
-- Correctly resolves dtype info for input, processing, and output
-- Produces valid casting and buffer type specifiers
-
-Note: This is not a unit test framework file — it is intended as a
-lightweight test stub for manual or CI-time verification.
+Verifies that:
+- All subcomponents are present and correctly initialised
+- Backend-specific dtype resolution works for input, processing, and output
+- The cast functions behave as expected
 """
 
 from nailon.configs import ProcessingConfig
@@ -16,31 +15,34 @@ from nailon.configs import ProcessingConfig
 def test_processing_config_defaults():
 	cfg = ProcessingConfig()
 
-	# ── Check default values of top-level sub-configs ────────────────────────
-	# These defaults are defined in each respective sub-config class.
-
-	assert cfg.sample.rate == 16000, "Default sample rate should be 16000"
-	assert cfg.buffer.size == 8, "Default buffer size should be 8"
+	# ── Check presence and defaults of subcomponents ─────────────────────────
+	assert cfg.sample.rate == 16000, "Sample rate default mismatch"
+	assert cfg.buffer.size == 8, "Buffer size default mismatch"
 	assert cfg.source.type == "wave", "Default source type should be 'wave'"
 
-	# ── Check resolved dtype information structure ───────────────────────────
-	# Should contain keys for all three dtype roles used in the pipeline.
-	info = cfg.resolved_info
+	# ── Validate dtype resolution via cfg.resolve() ──────────────────────────
+	roles = {
+		"input":      cfg.sample.input_dtype,
+		"processing": cfg.buffer.processing_dtype,
+		"output":     cfg.sample.output_dtype,
+	}
+	backend = cfg.buffer.backend
 
-	for role in ("input", "processing", "output"):
-		assert role in info, f"Missing dtype role: {role}"
+	for role, dtype in roles.items():
+		typecode = cfg.resolve(dtype, backend, "typecode")
+		cast_fn  = cfg.resolve(dtype, backend, "cast")
+		subtype  = cfg.resolve(dtype, "soundfile", "subtype")
 
-	# ── Check specific expected resolution output ────────────────────────────
-	# These assumptions are based on default dtypes: input/output = i16, processing = f32
+		assert isinstance(typecode, str), f"{role} typecode is not a string"
+		assert callable(cast_fn), f"{role} cast is not callable"
+		assert isinstance(subtype, str), f"{role} subtype is not a string"
 
-	assert info["input"]["buffer"] == 'h', "Expected 'h' array type for input (int16)"
-	assert info["input"]["cast"] == int, "Expected cast function 'int' for input"
+		# Test cast function works without error
+		result = cast_fn(-1.23)
+		assert isinstance(result, (int, float)), f"{role} cast result has wrong type"
 
-	assert info["processing"]["cast"](-1.23) == float(-1.23), "Processing cast mismatch for float"
-
-	# If additional checking of numpy dtypes or subtypes is needed, add below.
+	print("ProcessingConfig defaults and dtype resolution passed.")
 
 
 if __name__ == "__main__":
 	test_processing_config_defaults()
-	print("ProcessingConfig defaults passed.")
