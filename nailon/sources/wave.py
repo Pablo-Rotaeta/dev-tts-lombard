@@ -40,14 +40,16 @@ class WaveSource(SampleSource):
 		if not os.path.isfile(self.path):
 			raise FileNotFoundError(f"WAV file not found: '{self.path}'")
 
-		# ── Open WAV file using stdlib ────────────────────────────────────────
+		# ── Open WAV file ─────────────────────────────────────────────────────
 		self._wave = wave.open(self.path, "rb")
 
 		if self._wave.getnchannels() != 1:
 			raise ValueError("WaveSource requires mono WAV files (1 channel only)")
 
-		# ── Resolve sample format from ProcessingConfig ───────────────────────
-		buffer_code = config.resolved_info["input"]["buffer"]  # e.g. 'b', 'h', 'i'
+		# ── Resolve backend-specific struct code ──────────────────────────────
+		dtype = config.sample.input_dtype
+		backend = config.buffer.backend
+		buffer_code = config.resolve(dtype, backend, "typecode")
 
 		if buffer_code not in ("b", "h", "i"):
 			raise ValueError(
@@ -57,30 +59,30 @@ class WaveSource(SampleSource):
 
 		self._struct_fmt = f"<{buffer_code}"  # Little-endian PCM
 
-		# ── Validate bit depth consistency ────────────────────────────────────
+		# ── Validate byte width consistency ───────────────────────────────────
 		expected_bytes = struct.calcsize(self._struct_fmt)
 		actual_bytes = self._wave.getsampwidth()
 
 		if expected_bytes != actual_bytes:
 			raise ValueError(
-				f"Mismatch between input_dtype '{config.sample.input_dtype}' "
+				f"Mismatch between input_dtype '{dtype}' "
 				f"({expected_bytes * 8}-bit) and WAV file sample width "
 				f"({actual_bytes * 8}-bit)."
 			)
 
 		self._frames_remaining = self._wave.getnframes()
 
-	# ─────────────────────────────────────────────────────────────────────────────
+	# ─────────────────────────────────────────────────────────────────────────
 
 	def pull(self) -> int:
 		"""
 		Return the next sample from the WAV file.
 
 		Returns:
-			int: The next integer PCM sample.
+		    int: The next integer PCM sample.
 
 		Raises:
-			StopIteration: If the end of file has been reached.
+		    StopIteration: If the end of file has been reached.
 		"""
 		if self.done():
 			raise StopIteration("End of WAV file")
@@ -94,7 +96,7 @@ class WaveSource(SampleSource):
 		Check if all samples have been read.
 
 		Returns:
-			bool: True if no more samples remain.
+		    bool: True if no more samples remain.
 		"""
 		return self._frames_remaining <= 0
 

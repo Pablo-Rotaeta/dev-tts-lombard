@@ -13,28 +13,29 @@ from nailon.sources.wave import WaveSource
 
 
 def main():
-	# ── Construct a config with the shared WAV file path ─────────────────────
+	# ── Construct config with explicit input path ───────────────────────────
 	cfg = ProcessingConfig(
 		source=SourceConfig(
 			input_filename="nailon/assets/test-signal.wav"
 		)
 	)
 
-	# ── Print basic configuration summary ─────────────────────────────────────
-	print("WaveSource configuration:")
+	# ── Print summary ───────────────────────────────────────────────────────
+	print("── WaveSource configuration ───────────────────────────────")
 	print(f"  File:   {cfg.source.input_filename}")
 	print(f"  DType:  {cfg.sample.input_dtype}")
+	print(f"  Backend: {cfg.buffer.backend}")
 	print()
 
-	# ── Instantiate source and emit a fixed number of samples ─────────────────
+	# ── Initialise source ───────────────────────────────────────────────────
 	source = WaveSource(cfg)
 
-	print("First 16 samples:")
-	count = 0
-	while not source.done() and count < 16:
-		sample = source.pull()
-		print(f"  [{count:02}] {sample}")
-		count += 1
+	print("── First 16 samples ───────────────────────────────────────")
+	for i in range(16):
+		if source.done():
+			print("  [EOF]")
+			break
+		print(f"  [{i:02}] {source.pull()}")
 
 	source.close()
 

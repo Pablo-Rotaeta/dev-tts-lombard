@@ -47,6 +47,7 @@ _DTYPES = {
 				},
 				"soundfile": {
 						"subtype": "pcm_s8",
+		        "dtype": "int8",
 				},
 		},
 		"i16": {
@@ -60,6 +61,7 @@ _DTYPES = {
 				},
 				"soundfile": {
 						"subtype": "pcm_16",
+		        "dtype": "int16",
 				},
 		},
 		"i32": {
@@ -73,6 +75,7 @@ _DTYPES = {
 				},
 				"soundfile": {
 						"subtype": "pcm_32",
+		        "dtype": "int32",
 				},
 		},
 		"f32": {
@@ -86,6 +89,7 @@ _DTYPES = {
 				},
 				"soundfile": {
 						"subtype": "float",
+		        "dtype": "float32",
 				},
 		},
 		"f64": {
@@ -99,6 +103,7 @@ _DTYPES = {
 				},
 				"soundfile": {
 						"subtype": "double",
+						"dtype": "float64",
 				},
 		},
 }
