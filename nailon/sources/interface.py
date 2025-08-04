@@ -1,54 +1,53 @@
 """
-Interface: SampleSource
+`SampleSource` — interface for Nailon audio input sources.
 
-Defines the abstract interface that all Nailon audio input sources must implement.
+Defines the abstract contract that all audio sources in Nailon must follow.
 
-This contract ensures that:
-- All sources provide pull-based, sample-by-sample access
-- Sources are interchangeable and stateless between calls
-- Input data is emitted in raw, integer PCM form (no implicit scaling)
+All sources:
+- Provide pull-based, sample-by-sample access
+- Emit raw, integer PCM values with no scaling
+- Signal completion explicitly (via `done()` or `StopIteration`)
+
+This interface ensures full compatibility with the Nailon signal flow.
 """
 
 from abc import ABC, abstractmethod
 
 
 class SampleSource(ABC):
-    """
-    Abstract base class for all audio sample sources in Nailon.
+	"""
+	Abstract base class for audio input sources in Nailon.
 
-    All sources must expose a minimal pull-based interface, returning one
-    raw PCM sample per call, and signalling completion explicitly.
+	All sources expose a minimal pull-based interface, returning one
+	raw PCM sample per call. Sources must not buffer, scale, or modify
+	samples beyond their declared format.
 
-    Design rationale:
-    - Pull-only API enforces real-time, demand-driven processing
-    - Abstract base class ensures interface compliance across sources
-    - Integer output guarantees reproducibility and format traceability
+	Design notes:
+	- The pull-only model supports real-time, demand-driven processing
+	- Output values must match the declared `input_dtype` (typically i16 or i32)
+	- Source implementations may be file readers, signal generators, or live input
+	- No shared or global state is allowed between sources
+	"""
 
-    Notes:
-    - Output must match the declared `input_dtype` in SourceConfig
-    - Sources may read from files, generate signals, or stream from live input
-    - No internal state sharing is permitted between sources
-    """
+	@abstractmethod
+	def pull(self) -> int:
+		"""
+		Retrieve the next raw PCM sample.
 
-    @abstractmethod
-    def pull(self) -> int:
-        """
-        Retrieve the next raw PCM sample.
+		Returns:
+			int: A single sample value matching the declared input dtype.
 
-        Returns:
-            int: A single sample value (e.g., i16/i32), consistent with input_dtype.
+		Raises:
+			StopIteration: If the stream is exhausted (optional alternative to `done()`).
+		"""
+		pass
 
-        Raises:
-            StopIteration: May optionally be used instead of `done()` if the stream ends.
-        """
-        pass
+	@abstractmethod
+	def done(self) -> bool:
+		"""
+		Check whether the source has finished emitting samples.
 
-    @abstractmethod
-    def done(self) -> bool:
-        """
-        Check whether the source has completed.
-
-        Returns:
-            bool: True if no further samples will be produced.
-        """
-        pass
+		Returns:
+			bool: True if no further samples will be produced.
+		"""
+		pass

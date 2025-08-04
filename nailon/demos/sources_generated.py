@@ -14,42 +14,49 @@ from nailon.sources.generated import GeneratedSource
 
 
 def main():
-    # ── Build ProcessingConfig using explicit config objects ──────────────
-    cfg = ProcessingConfig(
-        sample=SampleConfig(
-            rate=8000,
-            input_dtype="i8"
-        ),
-        source=SourceConfig(
-            type="generated",
-            signal="sine",
-            freq=440.0,
-            amplitude=120,
-            max_samples=16
-        )
-    )
+	# ── Build ProcessingConfig using explicit config objects ──────────────
+	cfg = ProcessingConfig(
+		sample=SampleConfig(
+			rate=8000,
+			input_dtype="i8"
+		),
+		source=SourceConfig(
+			type="generated",
+			signal="sine",
+			freq=440.0,
+			amplitude=120,
+			max_samples=16
+		)
+	)
 
-    # ── Initialise synthetic source with config ───────────────────────────
-    source = GeneratedSource(cfg)
+	# ── Initialise synthetic source with config ───────────────────────────
+	source = GeneratedSource(cfg)
 
-    # ── Print config summary for verification ─────────────────────────────
-    print("Configured GeneratedSource (i8):")
-    print(f"  Rate:       {cfg.sample.rate}")
-    print(f"  Freq:       {cfg.source.freq}")
-    print(f"  Amplitude:  {cfg.source.amplitude}")
-    print(f"  DType:      {cfg.sample.input_dtype}")
-    print()
+	# ── Print config summary and resolved type info ───────────────────────
+	backend = cfg.buffer.backend
+	cast_fn = cfg.resolve(cfg.sample.input_dtype, backend, "cast")
+	typecode = cfg.resolve(cfg.sample.input_dtype, backend, "typecode")
 
-    # ── Pull and print each sample ────────────────────────────────────────
-    print("Output samples:")
-    count = 0
-    while not source.done():
-        sample = source.pull()
-        print(f"  [{count:02}] {sample}")
-        count += 1
+	print("Configured GeneratedSource:")
+	print(f"  Rate:       {cfg.sample.rate}")
+	print(f"  Freq:       {cfg.source.freq}")
+	print(f"  Amplitude:  {cfg.source.amplitude}")
+	print(f"  DType:      {cfg.sample.input_dtype}")
+	print(f"  Backend:    {backend}")
+	print(f"  Cast func:  {cast_fn.__name__ if hasattr(cast_fn, '__name__') else cast_fn}")
+	print(f"  Typecode:   {typecode}")
+	print()
 
-    source.close()
+	# ── Pull and print each sample ────────────────────────────────────────
+	print("Output samples:")
+	count = 0
+	while not source.done():
+		sample = source.pull()
+		print(f"  [{count:02}] {sample}")
+		count += 1
+
+	source.close()
 
 
 if __name__ == "__main__":
-    main()
+	main()

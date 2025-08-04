@@ -1,8 +1,18 @@
 """
-Nailon configuration component.
+`configs/` — Declarative configuration model for Nailon.
 
-Exposes all public config types from a single namespace:
+This package defines structured config types for all core domains:
+    - SampleConfig:       Sample rate and format
+    - SourceConfig:       Audio input configuration
+    - BufferConfig:       Internal buffer backend and precision
+    - FeatureConfig:      Parameters for tracking or extraction
+    - ProcessingConfig:   Aggregated config passed to all components
+
+All public types are exposed via this namespace:
     from nailon.configs import ProcessingConfig, SampleConfig, ...
+
+ProcessingConfig also exposes a dtype resolution helper:
+    cfg.resolve(dtype, backend, key) → backend-specific casting or typecode
 """
 
 from .sample import SampleConfig
