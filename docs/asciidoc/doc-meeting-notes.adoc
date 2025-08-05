@@ -16,8 +16,56 @@ This document is a working document and not part of
 the official project documentation.
 It holds more or less structured notes from meetings.
 
-
 ## Meeting notes
+
+=== 2025-08-05
+Attendees::
+* Jens Edlund
+* Adel Mukhametshina
+* Robin Lindqvist
+* Pablo Rotaeta Pérez
+
+====
+
+Notes::
++
+* A docker will be provided for proper PDF building of ASCII docs
+* Nailon will contain an orchestrator module
+* The user is expected to call each module independently.
+* Nailon will contain an a config that contains the necessary 
+  information for subsequent module.
+* Nailon will contain a demo script that can test everything.
+* Required to accept TOML files and to be fully convertible to
+  command line.
+* No way to know if there is a drift in float64.
+* Delta with direction for clipping/quantization checking (additional).
+* Audio addition, merging audio files, risk of sample level clipping,
+  an output filter, when code cast from f64, requires clipping check
+  and solution. If not, then incremental output not possible (additional).
+
+* To start from:
+- Implement sample-by-sample processor
+- Keep average and count to enable sum counting in the end.
+- Setup tests for drifts in averages, if the average has stabilised
+  over a long generated sine way, then good.
+- Work on suggestions for benchmarking for, buffer, processor, generation
+- Live audio provider, requirement is to use the computer's soundboard 
+  and should deliver raw 16/32 PCM data. Bottlenecks with python's 
+  libraries for recording, find one with small overhead and small buffer.
+- Demo solutoin that delivers data in the correct way, adaptable to live.
+- Peruse python real-time visualisation, need to be real-time, 
+  sample-by-sample, that shows current volume or something of the sort.
+
+Task::
++
+* Finish ascii doc references.
+* Become familiarised with Nailon2 code.
+* Recheck ascii docs, don't let citation be capitalised in the American
+  way.
+* Remove snapshots in Zotero, only keep when PDF is not available.
+
+
+
 === 2025-07-28
 Attendees::
 * Jens Edlund
