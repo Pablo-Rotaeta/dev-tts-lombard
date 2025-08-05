@@ -316,11 +316,11 @@ to verify signal quality and levels
 [[related-content]]
 == Related content and bibliography
 
-Kim, K. (2012). Design and analysis of experimental anechoic chambers for localization. _Journal of the Acoustical Society of Korea_, 31(4), 225–234. https://www.jask.or.kr/articles/xml/MnPZ/
+(Kim, 2012, pp. 225–234) cite:[kim2012anechoic]
 
-Martyr, A. J., & Rogers, D. R. (2021). Anechoic (NVH) and electromagnetic compatibility (EMC) testing and test cells. In A. J. Martyr & D. R. Rogers (Eds.), _Engine testing_ (5th ed., pp. 653–681). Butterworth-Heinemann. https://doi.org/10.1016/B978-0-12-821226-4.00018-8
+(Martyr & Rogers, 2021, pp. 653–681) cite:[martyr2021anechoic]
 
-Xu, Q., & Huang, Y. (2018). _Anechoic and reverberation chambers: Theory, design, and measurements._(1st ed.). Wiley. https://doi.org/10.1002/9781119362050
+(Xu & Huang, 2018) cite:[xu2018anechoic]
 
 [appendix]
 == Appendix I: Academic Anechoic Chambers in the Nordics
