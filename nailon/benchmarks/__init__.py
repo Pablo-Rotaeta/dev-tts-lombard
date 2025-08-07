@@ -8,22 +8,25 @@ def main():
     # Create a ProcessingConfig with your audio file
     config = ProcessingConfig()
     
-    print("Default ProcessingConfig:")
-    print(config)
+    #print("Default ProcessingConfig:")
+    #print(config)
 
     #config.source.input_filename = "assets/test-signal.wav"
 
-    print(f"\nDefault input filename: {config.source.input_filename}")
+    #print(f"\nDefault input filename: {config.source.input_filename}")
     
     try:    
-        # Initialize WaveSource with the config
-        source = WaveSource(config)
+        # Initialize Source with the config
+        source_wave = WaveSource(config)
+        source_soundfile = SoundfileSource(config)
         
         # Run the benchmark
-        benchmark(source)
+        benchmark(source_wave) #wave
+        benchmark(source_soundfile) #soundfile
         
         # Clean up
-        source.close()
+        source_wave.close()
+        source_soundfile.close()
     except FileNotFoundError as e:
         print(f"\nFile not found: {e}")
 
