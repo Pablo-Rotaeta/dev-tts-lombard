@@ -42,6 +42,40 @@ all dtype casts follow an explicit mapping (via `DTYPE_INFO`)
 buffers support multiple storage implementations
 (e.g., canonical array.array; numpy is supported but has higher per-sample overhead)
 
+### 🆕 Dual-inverted prefill
+
+To guarantee valid processing from the first frame onward,
+all buffers apply a **dual-inverted prefill** strategy during initialisation.
+
+This ensures that:
+
+* `peek(n)` always returns a valid value from step 0,
+* all samples in the buffer have defined numeric content before any real audio is inserted.
+
+#### What is dual-inverted prefill?
+
+Dual-inverted prefill initializes the buffer with a time-reversed and sign-inverted copy of
+the first N signal samples after the start sample.
+The initial sample x₀ at t=0 is treated as the pivot, anchoring the start of real data.
+
+This creates an antisymmetric buffer around the pivot point,
+preserving numerical continuity and preventing onset artifacts such as
+DC jumps, energy spikes, or derivative pollution — unlike zero-padding.
+
+This gives us a plausible "past history" of the signal,
+symmetrical in both time and amplitude, without introducing discontinuities or silence artefacts.
+
+#### Why not zero-padding?
+
+Zero-padding creates a step response when the first real sample is inserted, which pollutes derivative features (e.g. Δ, ΔΔ, energy onset). Dual inversion provides a more neutral and reversible fill.
+
+#### Behaviour
+
+* Prefill reads exactly `buffer_size` samples from the source
+* If fewer are available, an exception is raised
+* The first real sample is **not reused** — it is considered "already consumed" by prefill
+* Bootstrap continues by reinserting the prefilled values in order before normal streaming begins
+
 ## Available implementations
 
 
@@ -78,3 +112,4 @@ Planned extensions include:
 * Timestamp-aware buffering for synchronisation
 * Pluggable overflow behaviour (e.g., blocking, skipping)
 * Multiple parallel buffers for multi-channel audio
+
