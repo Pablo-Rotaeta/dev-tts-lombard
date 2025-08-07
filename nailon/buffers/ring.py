@@ -72,6 +72,9 @@ class RingBuffer(SampleBuffer):
 
 		self.write_index = 0
 		self._prefill_dual_inverted()
+		self.peek = self.peek
+		self.added = self.added
+		self.removed = self.removed
 		self.hop = self._bootstrap_hop  # Use delayed hop until prefill data is exhausted
 
 	# ─────────────────────────────────────────────────────────────────────
@@ -100,6 +103,11 @@ class RingBuffer(SampleBuffer):
 
 	# ─────────────────────────────────────────────────────────────────────
 
+	def _pre_hop_error(self, *args, **kwargs):
+		raise RuntimeError("Cannot access buffer state before first hop().")
+
+	# ─────────────────────────────────────────────────────────────────────
+
 	def _write_sample(self, sample: int | float):
 		"""Write one sample to buffer, casting and updating ring index."""
 		self._removed = self.buffer[self.write_index]
@@ -108,9 +116,16 @@ class RingBuffer(SampleBuffer):
 		self.write_index = (self.write_index + 1) % self.size
 
 	def _bootstrap_hop(self):
-		"""Feed remaining prefilled real samples (from _prefill) into buffer."""
 		sample = self._bootstrap_data.pop(0)
 		self._write_sample(sample)
+
+		# One-time transition to real accessors
+		if len(self._bootstrap_data) == self.size - 1:
+			self.peek = self._real_peek
+			self.added = self._real_added
+			self.removed = self._real_removed
+
+		# Last bootstrap sample written — switch hop mode
 		if not self._bootstrap_data:
 			self.hop = self._real_hop
 
@@ -128,6 +143,24 @@ class RingBuffer(SampleBuffer):
 		raise NotImplementedError("hop() is not initialised")
 
 	def peek(self, offset: int = 0) -> float:
+		"""Stub for abstract method — replaced after first hop."""
+		return self._pre_hop_error("peek")
+
+	def added(self) -> float:
+		"""Stub for abstract method — replaced after first hop."""
+		return self._pre_hop_error("added")
+
+	def removed(self) -> float:
+		"""Stub for abstract method — replaced after first hop."""
+		return self._pre_hop_error("removed")
+
+	def _pre_hop_error(self, name: str):
+		raise RuntimeError(
+			f"Cannot call `{name}()` before first hop(). "
+			"Buffer must be populated with real samples first."
+		)
+
+	def _real_peek(self, offset: int = 0) -> float:
 		"""
 		Return the sample at offset steps before the most recent.
 
@@ -146,11 +179,11 @@ class RingBuffer(SampleBuffer):
 		index = (self.write_index - 1 - offset) % self.size
 		return self.buffer[index]
 
-	def added(self) -> float:
+	def _real_added(self) -> float:
 		"""Return the last sample added to the buffer (peek(0))."""
 		return self._added
 
-	def removed(self) -> float:
+	def _real_removed(self) -> float:
 		"""Return the sample most recently overwritten by a hop()."""
 		return self._removed
 
