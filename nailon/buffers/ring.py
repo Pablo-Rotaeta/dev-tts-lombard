@@ -83,16 +83,17 @@ class RingBuffer(SampleBuffer):
 		"""Preload buffer with dual-inverted bootstrap (no real samples inserted)."""
 		self._bootstrap_data = []
 
-		# Step 1: Pull `size` real samples for bootstrap
-		for _ in range(self.size):
+		# Step 1: Pull `size + 1` real samples for bootstrap (first for real hop, rest for mirrored prefill)
+		for _ in range(self.size + 1):
 			if self.source.done():
 				raise RuntimeError("Source exhausted before buffer prefill completed.")
 			sample = self.source.pull()
 			self._bootstrap_data.append(sample)
 
-		# Step 2: Insert reversed, negated copy to simulate prior signal
-		for i in reversed(range(self.size)):
-			mirrored = -self._bootstrap_data[i]
+		# Step 2: Insert reversed, negated copy of real samples [1:size+1]
+		mirrored_slice = self._bootstrap_data[1:self.size + 1]
+		for sample in reversed(mirrored_slice):
+			mirrored = -sample
 			casted = self.cast(mirrored)
 			self.buffer[self.write_index] = casted
 			self.write_index = (self.write_index + 1) % self.size
@@ -120,7 +121,7 @@ class RingBuffer(SampleBuffer):
 		self._write_sample(sample)
 
 		# One-time transition to real accessors
-		if len(self._bootstrap_data) == self.size - 1:
+		if len(self._bootstrap_data) == self.size:
 			self.peek = self._real_peek
 			self.added = self._real_added
 			self.removed = self._real_removed
