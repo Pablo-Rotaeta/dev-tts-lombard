@@ -19,7 +19,6 @@ from .buffer   import BufferConfig
 from .feature  import FeatureConfig
 from .dtypes   import resolve_dtype_info
 
-
 class ProcessingConfig:
 	"""
 	Aggregated pipeline configuration for Nailon.

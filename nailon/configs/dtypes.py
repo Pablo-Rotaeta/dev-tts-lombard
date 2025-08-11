@@ -1,13 +1,14 @@
 """
-Internal dtype helper: Resolves backend-specific type information.
+Internal dtype helper: resolve backend-specific type metadata.
 
-Each call returns the lookup value for a given generalised dtype,
-target backend (e.g. 'array', 'numpy', 'soundfile'), and info key
-(e.g. 'cast', 'typecode', 'dtype', 'subtype').
+Usage:
+    from nailon.configs import resolve_dtype_info
+    # or, if you need the bound form:
+    cfg = ProcessingConfig(...)
+    cast = cfg.resolve("i16", "numpy", "cast")
 
-This module does not import optional packages directly.
-All backend-specific values are returned via lambdas,
-ensuring zero overhead or import errors unless needed.
+This module does not import optional packages directly; it returns lazy lambdas
+so backends like NumPy are only imported when actually requested.
 """
 
 def resolve_dtype_info(dtype: str, backend: str, key: str):
