@@ -1,34 +1,35 @@
-from .run_benchmark import benchmark
+from .run_benchmark import benchmark, benchmark_ringbuffer
 from nailon.sources.wave import WaveSource
 from nailon.sources.soundfile import SoundfileSource
 from nailon.configs.config import ProcessingConfig
+from nailon.buffers.ring import RingBuffer
 
 def main():
-    "DRAFT- for testing things"
-    # Create a ProcessingConfig with your audio file
+    "DRAFT- for testing "
+    
+    #Read benchmark:
+
     config = ProcessingConfig()
     
-    #print("Default ProcessingConfig:")
-    #print(config)
+    source_wave = WaveSource(config)
+    source_soundfile = SoundfileSource(config)
 
-    #config.source.input_filename = "assets/test-signal.wav"
-
-    #print(f"\nDefault input filename: {config.source.input_filename}")
+    benchmark(source_wave) #wave
+    benchmark(source_soundfile) #soundfile
     
-    try:    
-        # Initialize Source with the config
-        source_wave = WaveSource(config)
-        source_soundfile = SoundfileSource(config)
-        
-        # Run the benchmark
-        benchmark(source_wave) #wave
-        benchmark(source_soundfile) #soundfile
-        
-        # Clean up
-        source_wave.close()
-        source_soundfile.close()
-    except FileNotFoundError as e:
-        print(f"\nFile not found: {e}")
+    #Ring buffer benchmark:
+    source_wave = WaveSource(config)
+    source_soundfile = SoundfileSource(config)
+
+    buffer_wave = RingBuffer(config, source_wave)
+    benchmark_ringbuffer(source_wave, buffer_wave)
+
+    buffer_sf = RingBuffer(config, source_soundfile)
+    benchmark_ringbuffer(source_soundfile, buffer_sf)
+
+    #Close
+    source_wave.close()
+    source_soundfile.close()
 
 
 if __name__ == "__main__":
