@@ -1,0 +1,38 @@
+# Språkbanken Tal common editor configuration
+# EditorConfig: http://EditorConfig.org
+#
+# The settings in this file adheres to
+# Språkbanken Tal programming language specific and general
+# best practices, guidelines and policies.
+#
+# See also
+# https://github.com/sprakbankental/docs-policy/blob/develop/docs/asciidoc/bpr-code-editors.adoc
+
+root = true                       # <1>
+
+# All files (defaults)
+[*]
+# All files, all editors
+indent_style             = tab    # <2>
+tab_width                = 2      # <3>
+end_of_line              = lf     # <4>
+charset                  = utf-8  # <5>
+trim_trailing_whitespace = true   # <6>
+insert_final_newline     = true   # <7>
+# All files, some editors and tools
+max_line_length					= 72      # <8>
+
+[*.py]
+indent_style = tab
+tab_width = 2
+
+# Exceptions and special cases
+
+# SBTal policy only allows spaces for indentation
+# in cases where this is strictly required by the language.
+
+# This is not the case for Python, where the language
+# specification loosely requires spaces for indentation,
+# but allows for an exception for entire code bases
+# that use tabs for indentation.
+# https://www.python.org/dev/peps/pep-0008/#tabs-or-spaces
