@@ -38,9 +38,32 @@ except Exception as e:  # ModuleNotFoundError / ImportError / other import-time 
 				"install it (and libsndfile) or use WaveSource instead."
 			) from _soundfile_import_error
 
+# Live capture is optional; provide a helpful placeholder if import fails.
+try:
+	from .live import LiveSource  # type: ignore
+except Exception as e:  # ModuleNotFoundError / ImportError / PortAudio load errors
+	_live_import_error = e
+
+	class LiveSource:  # type: ignore
+		def __init__(self, *args, **kwargs):
+			import os
+			hint = ""
+			if os.path.exists("/.dockerenv") and not os.path.exists("/dev/snd"):
+				hint = " (running in Docker without /dev/snd; live capture is unavailable)"
+			raise ImportError(
+				"LiveSource requires the optional 'sounddevice' package and the PortAudio runtime. "
+				f"Details: {type(_live_import_error).__name__}: {_live_import_error}{hint}"
+			) from _live_import_error
+			detail = f"{type(_live_import_error).__name__}: {_live_import_error}"
+			raise ImportError(
+				"LiveSource requires the optional 'sounddevice' package and the PortAudio "
+				"runtime library inside the container. Details: " + detail
+			) from _live_import_error
+
 __all__ = [
 	"SampleSource",
 	"GeneratedSource",
 	"WaveSource",
 	"SoundfileSource",
+	"LiveSource",
 ]
