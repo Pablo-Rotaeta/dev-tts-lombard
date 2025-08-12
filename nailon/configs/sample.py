@@ -15,12 +15,12 @@ Design goals:
 """
 
 from dataclasses import dataclass
+from .errors import ConfigError
 
 # Accepted user-facing dtype labels for inputs/outputs.
 # Separated to reflect the current audio-first policy.
 _ALLOWED_INPUT_DTYPES  = {"i8", "i16", "i32", "f32"}
 _ALLOWED_OUTPUT_DTYPES = {"i16", "i32", "f32", "f64"}
-
 
 @dataclass(kw_only=True, slots=True)
 class SampleConfig:
@@ -56,23 +56,25 @@ class SampleConfig:
 	output_dtype: str = "f64"
 
 	def __post_init__(self) -> None:
-		# Build-time validation only (hot loop stays free of checks).
-
-		# Rate must be a positive integer (audio: Hz). Non-audio uses may still
-		# treat this as "ticks per unit", but the constraint remains the same.
-		if not isinstance(self.rate, int) or self.rate <= 0:
-			raise ValueError(f"SampleConfig.rate must be a positive int, got {self.rate!r}")
-
-		# Input dtype: restrict to the documented audio-first set.
-		if self.input_dtype not in _ALLOWED_INPUT_DTYPES:
-			raise ValueError(
-				f"SampleConfig.input_dtype unsupported: {self.input_dtype!r} "
-				f"(allowed: {sorted(_ALLOWED_INPUT_DTYPES)})"
+		# Rate must be positive int
+		if not isinstance(self.rate, int):
+			raise ConfigError(
+				code="CONFIG/TYPE_ERROR",
+				message="rate must be an integer",
+				component="SampleConfig",
+				field="rate",
+				value=repr(self.rate),
+				context={"expected": "int > 0"},
 			)
+		if self.rate <= 0:
+			raise ConfigError.out_of_range(component="SampleConfig", field="rate", value=self.rate, min=1)
 
-		# Output dtype: allow 64-bit float for analysis/plots, as documented.
+		# Dtype labels
+		if self.input_dtype not in _ALLOWED_INPUT_DTYPES:
+			raise ConfigError.unsupported_value(
+				component="SampleConfig", field="input_dtype", value=self.input_dtype, allowed=sorted(_ALLOWED_INPUT_DTYPES)
+			)
 		if self.output_dtype not in _ALLOWED_OUTPUT_DTYPES:
-			raise ValueError(
-				f"SampleConfig.output_dtype unsupported: {self.output_dtype!r} "
-				f"(allowed: {sorted(_ALLOWED_OUTPUT_DTYPES)})"
+			raise ConfigError.unsupported_value(
+				component="SampleConfig", field="output_dtype", value=self.output_dtype, allowed=sorted(_ALLOWED_OUTPUT_DTYPES)
 			)

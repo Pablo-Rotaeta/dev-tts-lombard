@@ -1,4 +1,4 @@
-# nailon/demos/source_config.py
+# nailon/demos/configs_source.py
 """
 Demo: SourceConfig usage (keyword-only, validated at build-time)
 
@@ -17,7 +17,7 @@ the config class. The coordinator/builder decides which source to
 instantiate based on this declarative envelope.
 """
 
-from nailon.configs import SourceConfig
+from nailon.configs import SourceConfig, ConfigError
 
 
 def explain(cfg: SourceConfig) -> None:
@@ -81,13 +81,13 @@ def demo_expected_validation_errors() -> None:
 	try:
 		SourceConfig(type="generated", signal="sine", freq=0, amplitude=1)
 		print("  ERROR: freq=0 should have raised (sine requires freq>0)")
-	except ValueError as e:
+	except ConfigError as e:
 		print("  ok:", e)
 
 	try:
 		SourceConfig(type="wave", input_filename="")
 		print("  ERROR: empty filename should have raised for file-based source")
-	except ValueError as e:
+	except ConfigError as e:
 		print("  ok:", e)
 	print()
 

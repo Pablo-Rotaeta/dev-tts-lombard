@@ -13,7 +13,7 @@ Style:
 		python nailon/tests/test_source_config.py
 """
 
-from nailon.configs import SourceConfig
+from nailon.configs import SourceConfig, ConfigError
 
 
 def test_defaults_envelope():
@@ -57,12 +57,12 @@ def test_wave_ok_config():
 
 
 def test_expected_validation_errors():
-	"""Invalid shapes/values must raise ValueError (or TypeError for kw-only)."""
+	"""Invalid shapes/values must raise ConfigError (or TypeError for kw-only)."""
 	# Unsupported source type
 	try:
 		SourceConfig(type="live")
 		assert False, "unsupported source type must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 
 	# Keyword-only enforced
@@ -76,45 +76,45 @@ def test_expected_validation_errors():
 	try:
 		SourceConfig(type="wave", input_filename="")
 		assert False, "empty filename must raise for file-based sources"
-	except ValueError:
+	except ConfigError:
 		pass
 
 	# Generated with unsupported signal
 	try:
 		SourceConfig(type="generated", signal="triangle", amplitude=1000)
 		assert False, "unsupported generated signal must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 
 	# Sine with non-positive frequency
 	try:
 		SourceConfig(type="generated", signal="sine", freq=0, amplitude=1)
 		assert False, "freq<=0 must raise for sine"
-	except ValueError:
+	except ConfigError:
 		pass
 
 	# Non-positive amplitude
 	try:
 		SourceConfig(type="generated", signal="noise", amplitude=0)
 		assert False, "non-positive amplitude must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 
 	# max_samples must be None or positive int
 	try:
 		SourceConfig(type="generated", signal="noise", amplitude=1, max_samples=0)
 		assert False, "max_samples=0 must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 	try:
 		SourceConfig(type="generated", signal="noise", amplitude=1, max_samples=-5)
 		assert False, "negative max_samples must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 	try:
 		SourceConfig(type="generated", signal="noise", amplitude=1, max_samples=3.14)  # type: ignore[arg-type]
 		assert False, "non-int max_samples must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 
 

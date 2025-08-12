@@ -21,6 +21,7 @@ from .source  import SourceConfig
 from .buffer  import BufferConfig
 from .feature import FeatureConfig
 from .dtypes  import resolve_dtype_info
+from .errors  import ConfigError
 
 
 class ProcessingConfig:
@@ -60,13 +61,41 @@ class ProcessingConfig:
 	def _validate(self) -> None:
 		# -- why: catching wrong object types here produces early, actionable errors
 		if not isinstance(self.sample, SampleConfig):
-			raise ValueError(f"ProcessingConfig.sample must be SampleConfig, got {type(self.sample).__name__}")
+			raise ConfigError(
+				code="CONFIG/TYPE_ERROR",
+				message="ProcessingConfig.sample must be SampleConfig",
+				component="ProcessingConfig",
+				field="sample",
+				value=type(self.sample).__name__,
+				context={"expected": "SampleConfig"},
+			)
 		if not isinstance(self.source, SourceConfig):
-			raise ValueError(f"ProcessingConfig.source must be SourceConfig, got {type(self.source).__name__}")
+			raise ConfigError(
+				code="CONFIG/TYPE_ERROR",
+				message="ProcessingConfig.source must be SourceConfig",
+				component="ProcessingConfig",
+				field="source",
+				value=type(self.source).__name__,
+				context={"expected": "SourceConfig"},
+			)
 		if not isinstance(self.buffer, BufferConfig):
-			raise ValueError(f"ProcessingConfig.buffer must be BufferConfig, got {type(self.buffer).__name__}")
+			raise ConfigError(
+				code="CONFIG/TYPE_ERROR",
+				message="ProcessingConfig.buffer must be BufferConfig",
+				component="ProcessingConfig",
+				field="buffer",
+				value=type(self.buffer).__name__,
+				context={"expected": "BufferConfig"},
+			)
 		if not isinstance(self.features, FeatureConfig):
-			raise ValueError(f"ProcessingConfig.features must be FeatureConfig, got {type(self.features).__name__}")
+			raise ConfigError(
+				code="CONFIG/TYPE_ERROR",
+				message="ProcessingConfig.features must be FeatureConfig",
+				component="ProcessingConfig",
+				field="features",
+				value=type(self.features).__name__,
+				context={"expected": "FeatureConfig"},
+			)
 
 	def __str__(self) -> str:
 		return (

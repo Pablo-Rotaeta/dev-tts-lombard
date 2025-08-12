@@ -14,7 +14,7 @@ Style:
 		python nailon/tests/test_sample_config.py
 """
 
-from nailon.configs import SampleConfig
+from nailon.configs import SampleConfig, ConfigError
 
 
 def test_sample_config_defaults_and_overrides():
@@ -35,27 +35,27 @@ def test_sample_config_validation_errors():
 	# ── Rate must be positive int ──────────────────────────────────────────
 	try:
 		SampleConfig(rate=0)
-		assert False, "rate=0 must raise ValueError"
-	except ValueError:
+		assert False, "rate=0 must raise ConfigError"
+	except ConfigError:
 		pass
 
 	try:
 		SampleConfig(rate=-1)
-		assert False, "negative rate must raise ValueError"
-	except ValueError:
+		assert False, "negative rate must raise ConfigError"
+	except ConfigError:
 		pass
 
 	# ── Dtype labels must be from the documented sets ──────────────────────
 	try:
 		SampleConfig(input_dtype="x99")
-		assert False, "unsupported input dtype must raise ValueError"
-	except ValueError:
+		assert False, "unsupported input dtype must raise ConfigError"
+	except ConfigError:
 		pass
 
 	try:
 		SampleConfig(output_dtype="q16")
-		assert False, "unsupported output dtype must raise ValueError"
-	except ValueError:
+		assert False, "unsupported output dtype must raise ConfigError"
+	except ConfigError:
 		pass
 
 

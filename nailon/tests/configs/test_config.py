@@ -19,16 +19,16 @@ def test_sample_config_ok():
 
 def test_sample_config_bad():
 	"""SampleConfig rejects invalid rates and unsupported dtype labels."""
-	from nailon.configs import SampleConfig
+	from nailon.configs import SampleConfig, ConfigError
 	try:
 		SampleConfig(rate=0)
 		assert False, "rate=0 must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 	try:
 		SampleConfig(input_dtype="x99")
 		assert False, "unsupported input dtype must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 
 def test_source_config_ok_generated():
@@ -43,22 +43,22 @@ def test_source_config_ok_file():
 
 def test_source_config_bad():
 	"""SourceConfig rejects unknown types, empty filenames, invalid sine params."""
-	from nailon.configs import SourceConfig
+	from nailon.configs import SourceConfig, ConfigError
 	for bad in ("weird",):
 		try:
 			SourceConfig(type=bad)
 			assert False, "unsupported source type must raise"
-		except ValueError:
+		except ConfigError:
 			pass
 	try:
 		SourceConfig(type="wave", input_filename="")
 		assert False, "empty filename must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 	try:
 		SourceConfig(type="generated", signal="sine", freq=0, amplitude=1)
 		assert False, "freq<=0 must raise for sine"
-	except ValueError:
+	except ConfigError:
 		pass
 
 def test_buffer_config_ok():
@@ -68,21 +68,21 @@ def test_buffer_config_ok():
 
 def test_buffer_config_bad():
 	"""BufferConfig rejects invalid sizes/backends/dtypes."""
-	from nailon.configs import BufferConfig
+	from nailon.configs import BufferConfig, ConfigError
 	try:
 		BufferConfig(size=0)
 		assert False, "size=0 must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 	try:
 		BufferConfig(backend="torch")  # type: ignore[arg-type]
 		assert False, "unsupported backend must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 	try:
 		BufferConfig(processing_dtype="i16")  # type: ignore[arg-type]
 		assert False, "unsupported processing dtype must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 
 def test_feature_config_ok_and_empty_allowed():
@@ -93,16 +93,16 @@ def test_feature_config_ok_and_empty_allowed():
 
 def test_feature_config_bad_types():
 	"""FeatureConfig rejects list inputs and non-positive entries."""
-	from nailon.configs import FeatureConfig
+	from nailon.configs import FeatureConfig, ConfigError
 	try:
 		FeatureConfig(window_sizes=[2, 4, 8])  # type: ignore[arg-type]
 		assert False, "list must raise (tuple-only)"
-	except TypeError:
+	except ConfigError:
 		pass
 	try:
 		FeatureConfig(window_sizes=(0, 4))
 		assert False, "non-positive must raise"
-	except ValueError:
+	except ConfigError:
 		pass
 
 def test_processing_config_ok():

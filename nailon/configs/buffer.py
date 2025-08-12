@@ -12,6 +12,7 @@ Why validate here?
 """
 
 from dataclasses import dataclass
+from .errors import ConfigError
 
 _ALLOWED_BACKENDS = {"array", "numpy"}
 _ALLOWED_PROC_DTYPES = {"f32", "f64"}
@@ -38,15 +39,39 @@ class BufferConfig:
 	def __post_init__(self) -> None:
 		# -- why: zero/negative sizes cannot yield a valid sliding history
 		if not isinstance(self.size, int) or self.size <= 0:
-			raise ValueError(f"BufferConfig.size must be a positive int, got {self.size!r}")
+			if not isinstance(self.size, int):
+				raise ConfigError(
+					code="CONFIG/TYPE_ERROR",
+					message="BufferConfig.size must be a positive int",
+					component="BufferConfig",
+					field="size",
+					value=repr(self.size),
+					context={"expected": "int > 0"},
+				)
+			raise ConfigError.out_of_range(
+				component="BufferConfig",
+				field="size",
+				value=self.size,
+				min=1,
+			)
 
 		# -- why: keep accepted backends explicit; prevents silent fallbacks
 		if self.backend not in _ALLOWED_BACKENDS:
-			raise ValueError(f"BufferConfig.backend unsupported: {self.backend!r}")
+			raise ConfigError.unsupported_value(
+				component="BufferConfig",
+				field="backend",
+				value=self.backend,
+				allowed=sorted(_ALLOWED_BACKENDS),
+			)
 
 		# -- why: only floats are permitted as processing dtype today
 		if self.processing_dtype not in _ALLOWED_PROC_DTYPES:
-			raise ValueError(f"BufferConfig.processing_dtype unsupported: {self.processing_dtype!r}")
+			raise ConfigError.unsupported_value(
+				component="BufferConfig",
+				field="processing_dtype",
+				value=self.processing_dtype,
+				allowed=sorted(_ALLOWED_PROC_DTYPES),
+			)
 
 	def __str__(self) -> str:
 		return (
