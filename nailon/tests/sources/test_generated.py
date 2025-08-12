@@ -1,13 +1,15 @@
 """
-Test: GeneratedSource — Sample emission and exhaustion behaviour
+Test: GeneratedSource — Sample emission, exhaustion, and close semantics
 
 Validates that:
 - The correct number of samples is produced
 - Each sample is an int (e.g., i8, i16, etc.)
 - StopIteration is raised after exhaustion
+- close() is idempotent
+- pull() after close() raises InvariantError
 """
 
-from nailon.configs import ProcessingConfig, SampleConfig, SourceConfig
+from nailon.configs import ProcessingConfig, SampleConfig, SourceConfig, InvariantError
 from nailon.sources.generated import GeneratedSource
 
 
@@ -19,6 +21,7 @@ def test_generated_source_emits_correct_number_of_samples():
 			output_dtype="f64",
 		),
 		source=SourceConfig(
+			type="generated",
 			signal="sine",
 			freq=440.0,
 			amplitude=100,
@@ -36,13 +39,23 @@ def test_generated_source_emits_correct_number_of_samples():
 
 	assert len(samples) == 8, f"Expected 8 samples, got {len(samples)}"
 
+	# After exhaustion, pull() should raise StopIteration
 	try:
 		gen.pull()
 		raise AssertionError("Expected StopIteration after exhaustion")
 	except StopIteration:
 		pass
 
+	# close() idempotency
 	gen.close()
+	gen.close()  # second call should be a no-op
+
+	# After close(), pull() is a misuse and should raise InvariantError
+	try:
+		gen.pull()
+		raise AssertionError("Expected InvariantError when pulling after close()")
+	except InvariantError:
+		pass
 
 
 if __name__ == "__main__":

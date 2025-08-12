@@ -1,36 +1,46 @@
+# nailon/sources/__init__.py
 """
-`sources/` — Audio input components for Nailon
+`sources/` — Sample-by-sample input providers for Nailon.
 
-This package defines pull-based, sample-accurate input components
-that deliver raw audio data to the pipeline, one sample at a time.
+Public contract
+---------------
+Each source implements:
+	- pull() -> int
+	- done() -> bool
+	- close() -> None
 
-All sources implement the `SampleSource` interface (see `interface.py`)
-and expose the following minimal interaction model:
-
-    pull() → int
-    done() → bool
-    close() → None
-
-This design allows any source to be consumed incrementally and synchronously,
-without assumptions about timing or delivery rate.
-
-Supported source types include:
-
-- `wave`:     Read from mono PCM .wav files (via Python stdlib)
-- `soundfile`: Read from arbitrary formats (via PySoundFile)
-- `generated`: Procedural synthesis (e.g., sine wave)
-- `live`:     Planned; not yet implemented
-
-Sources are configured through a `ProcessingConfig` object.
-Each source reads its configuration from `cfg.source`, and uses:
-
-- `cfg.sample.input_dtype` to determine expected sample format
-- `cfg.resolve(dtype, backend, key)` to obtain casting or parsing info
-
-All sources emit integer PCM samples that match the declared `input_dtype`.
-No conversion or float output is performed at the source level.
-
-Backend-specific handling (e.g. file formats, parsing codes)
-is resolved via the config, not hardcoded in the source itself.
-
+Notes
+-----
+* No asyncio inside sources; an optional event sink can be injected by the orchestrator.
+* Constructors raise ConfigError for build-time issues; hot-loop violations raise InvariantError.
 """
+
+from .interface import SampleSource
+from .generated import GeneratedSource
+from .wave import WaveSource
+
+# Soundfile is optional; provide a helpful placeholder if import fails.
+try:
+	from .soundfile import SoundfileSource  # type: ignore
+except Exception as e:  # ModuleNotFoundError / ImportError / other import-time failures
+	_soundfile_import_error = e
+
+	class SoundfileSource:  # type: ignore
+		"""
+		Placeholder for the optional Soundfile-based source.
+
+		Install the `soundfile` package (and libsndfile) to use this source,
+		or use WaveSource instead.
+		"""
+		def __init__(self, *args, **kwargs):
+			raise ImportError(
+				"SoundfileSource requires the optional 'soundfile' package; "
+				"install it (and libsndfile) or use WaveSource instead."
+			) from _soundfile_import_error
+
+__all__ = [
+	"SampleSource",
+	"GeneratedSource",
+	"WaveSource",
+	"SoundfileSource",
+]

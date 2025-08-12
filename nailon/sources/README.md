@@ -1,17 +1,25 @@
 # `sources/` — Audio input components for Nailon
 
-This directory defines Nailon's supported audio input sources,
-including file readers, live capture interfaces, and signal generators.
-All sources produce samples one-by-one and
-conform to a minimal pull-based interface.
+This directory defines Nailon’s supported audio input sources, including file readers, live capture interfaces, and signal generators. All sources produce samples **one-by-one** and conform to a minimal pull-based interface.
+
+## Interface (contract)
+
+Each source implements:
+
+* `pull() -> int` — return the next **integer PCM** sample
+* `done() -> bool` — `True` iff no further samples will be produced
+* `close() -> None` — idempotent shutdown; after `close()`, `pull()` is a misuse and the runner should treat that as a fatal invariant breach
+
+Notes:
+
+* Sources are **synchronous** and hot-loop friendly.
+* Constructors perform **build-time validation** and raise `ConfigError` on failure (e.g., bad path, unsupported format, sample-rate mismatch).
+* Hot-loop misuses (e.g., **pull after close**) should raise `InvariantError` and abort.
+* An optional **event sink** can be injected by the orchestrator at construction time; sources may emit startup **Feedback** (INFO/WARNING/NOTICE) via `events.emit(...)` to be shipped over MQTT.
 
 ## Supported input formats
 
-Nailon accepts only
-a narrow, explicitly defined set of **uncompressed PCM audio formats**.
-This ensures low-latency operation,
-avoids implicit decoding steps, and
-guarantees reproducibility.
+Nailon accepts a narrow, explicitly defined set of **uncompressed PCM** formats. This ensures low latency, avoids implicit decoding, and guarantees reproducibility.
 
 | Format      | Description                                                                               |
 | ----------- | ----------------------------------------------------------------------------------------- |
@@ -21,64 +29,53 @@ guarantees reproducibility.
 
 Other formats must be converted **before** entering the system.
 
+**Unsigned 8-bit WAV**: WAV stores 8-bit PCM as **unsigned** bytes. `WaveSource` handles this via a policy on `SourceConfig`:
+
+* `wave_u8_policy="reject"` (default) — refuse 8-bit WAV
+* `wave_u8_policy="shift"` — bias-shift to signed (`x = x − 128`) silently
+* `wave_u8_policy="warn_and_shift"` — shift and emit a one-time WARNING `Feedback`
+
+## Sample rate
+
+File-based sources require the file’s sample rate to **match** `SampleConfig.rate`. A mismatch raises `ConfigError("CONFIG/SAMPLERATE_MISMATCH")`. Generated signals adopt the configured rate by design.
+
 ## Planned extensions
 
 These formats will be supported in future updates:
 
 * **int64**
-
-* **Lossless unpacking of `int24`**:
-3-byte PCM will be converted to `int32` while
-preserving original bit patterns.
-
-* **Selective `float32`/`float64` input**:
-Only permitted if:
-
-  * Provided directly by hardware or API (e.g., JACK, USB)
-  * Linearly scaled (typically to `[-1.0, 1.0]`)
-  * Explicitly declared in `SourceConfig.input_dtype = "f32"/"f64"`
-  Accepted `float32`/`float64` input will be passed downstream without recasting.
+* **Lossless unpacking of `int24`**: 3-byte PCM converted to `int32` while preserving original bits
+* **Selective `float32`/`float64` input** (only when provided directly by hardware/API, linearly scaled, and explicitly declared in `SourceConfig.input_dtype`); accepted float input is passed downstream without recasting
 
 ## Unsupported formats
 
 The following **will not** be accepted:
 
-* Compressed audio (`mp3`, `aac`, `ogg`, etc.)
-* Containerised lossless formats (`flac`, `alac`, etc.)
+* Compressed audio (`mp3`, `aac`, `ogg`, …)
+* Containerised lossless formats (`flac`, `alac`, …)
 * Unbounded or unstructured `float32`
 * Packed `int24` without proper conversion
 * `uint8` or platform-specific float encodings
 
-Use external tools (e.g., `ffmpeg`, `sox`) to
-convert unsupported formats to valid PCM before use.
+Use external tools (e.g., `ffmpeg`, `sox`) to convert unsupported formats to valid PCM before use.
 
 ## Internal model
 
-All audio data in Nailon2 is assumed to be
-**integer PCM** when received.
-No implicit normalisation or scaling is applied during ingestion.
-Conversion to floating-point,
-for processing or visualisation,
-is controlled explicitly by the `BufferConfig`.
-
-This design:
+All audio arriving at sources is treated as **integer PCM**. No implicit normalisation or scaling is applied during ingestion. Conversion to a processing dtype (e.g., `f64`) happens **in the buffer**, as selected by `BufferConfig`. This:
 
 * Preserves bit-exact reproducibility
 * Prevents silent format mismatches
-* Enables consistent downstream behaviour
-across platforms and runtimes
+* Enables consistent downstream behaviour across platforms and runtimes
 
 ## Components in this directory
 
-* `wave.py`:
-WAV file reader (standard PCM only)
-* `soundfile.py`:
-Generic PCM file reader via `soundfile`
-* `live.py`:
-Live audio from default input device
-* `generated.py`:
-Synthetic sine/test signal generator
+* `wave.py`: WAV file reader (standard PCM only). Enforces mono, bit-width match, and sample-rate match. 8-bit unsigned handling controlled by `wave_u8_policy`.
+* `soundfile.py`: Generic PCM reader via `soundfile`. **Benchmark/demo only**; strictly one-frame reads; intentionally slow for per-sample access.
+* `generated.py`: Synthetic sine/test signal generator. Uses an O(1) recursive oscillator; emits integer PCM via the configured input dtype.
+* `interface.py`: `SampleSource` abstract base (pull/done/close and invariant guard).
 
-Each source implements the `SampleSource` interface and can be used interchangeably.
-Sources are configured via `SourceConfig`, typically passed through a `ProcessingConfig`.
+All sources are configured via `SourceConfig`, typically within a `ProcessingConfig`.
 
+## Optional dependency note
+
+Import `SoundfileSource` via the package (`from nailon.sources import SoundfileSource`). If the `soundfile` module is not installed, a helpful placeholder will raise an `ImportError` at instantiation with guidance.

@@ -1,17 +1,15 @@
 # nailon/configs/types.py
 """
-Shared type aliases for Nailon configuration.
+Shared type aliases and lightweight protocols for Nailon.
 
-Rationale:
-	We keep aliases here (rather than inside a specific config module) to:
-		- avoid circular imports between the config aggregator and leaf configs
-		- give contributors a single, discoverable place for shared type contracts
-		- let us change the underlying representation in one place later
-
-These are *static* typing aids only; they impose no runtime cost.
+This module is intentionally dependency-free and import-light.
 """
 
-from typing import Tuple
+from __future__ import annotations
+
+from typing import Tuple, Protocol, TYPE_CHECKING
+
+# ── Aliases ──────────────────────────────────────────────────────────────────
 
 WindowSizes = Tuple[int, ...]
 """Immutable sequence of window lengths (in samples or ticks).
@@ -23,3 +21,19 @@ Where used?
 	- Currently `FeatureConfig.window_sizes`, but exposed here to encourage
 	  reuse by processors or builders that share the same contract.
 """
+
+# ── Protocols ────────────────────────────────────────────────────────────────
+# Note: use a forward reference to avoid circular import with feedback.py.
+
+if TYPE_CHECKING:
+	from .feedback import Feedback  # only for type checking
+
+class EventSink(Protocol):
+	"""
+	Minimal sink interface injected by the orchestrator.
+
+	Components call `emit(Feedback)` at build/startup time to report
+	non-fatal notes (INFO/WARNING/etc.). Implementations are free to ship
+	these over MQTT, log them, or drop them.
+	"""
+	def emit(self, fb: "Feedback") -> None: ...
