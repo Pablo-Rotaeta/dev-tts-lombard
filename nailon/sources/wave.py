@@ -15,8 +15,7 @@ Unsigned 8-bit note:
 	`i8` is signed (-128..127). Handling is controlled by a policy on the
 	source config:
 		- wave_u8_policy="reject" (default) → refuse 8-bit WAV
-		- "shift" → bias-shift to signed (x := x - 128) silently
-		- "warn_and_shift" → shift and emit a WARNING Feedback at startup
+		- "shift" → bias-shift to signed (x := x - 128)  → shift and emit a WARNING Feedback at startup
 """
 
 import os
@@ -130,29 +129,29 @@ class WaveSource(SampleSource):
 		if sampwidth == 1:
 			policy = getattr(config.source, "wave_u8_policy", "reject")
 			if policy == "reject":
-				raise ConfigError.unsupported_value(
+				raise ConfigError(
+					code="CONFIG/U8_REJECT",
+					message="8-bit WAV is unsigned; set SourceConfig.wave_u8_policy to 'shift' to accept this file.",
 					component="WaveSource",
-					field="sampwidth_bits",
-					value=8,
-					allowed=[16, 32],
+					field="wave_u8_policy",
+					value=policy,
+					context={"file": path, "sampwidth_bits": 8, "suggested": ["shift"]},
 				)
 			elif policy == "shift":
-				self._u8_shift = True
-			elif policy == "warn_and_shift":
 				self._u8_shift = True
 				self._emit(Feedback(
 					level="WARNING",
 					code="CONFIG/U8_SHIFT",
 					message="8-bit WAV is unsigned; applying bias shift to signed i8",
 					component="WaveSource",
-					context={"file": self.path, "policy": "warn_and_shift"},
+					context={"file": self.path, "policy": "shift"},
 				))
 			else:
 				raise ConfigError.unsupported_value(
 					component="SourceConfig",
 					field="wave_u8_policy",
 					value=policy,
-					allowed=["reject", "shift", "warn_and_shift"],
+					allowed=["reject", "shift"],
 				)
 
 		# Choose struct format for unpacking one frame

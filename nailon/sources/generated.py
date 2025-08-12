@@ -50,9 +50,14 @@ class GeneratedSource(SampleSource):
 		self.amplitude   = config.source.amplitude
 		self.max_samples = config.source.max_samples
 
+		# Only 'sine' is implemented right now; keep constructor failures as ConfigError.
 		if self.kind != "sine":
-			# SourceConfig should normally prevent this; keep the explicit guard.
-			raise NotImplementedError(f"Unsupported signal type: '{self.kind}'")
+			raise ConfigError.unsupported_value(
+				component="GeneratedSource",
+				field="signal",
+				value=kind,
+				allowed=["sine"],
+			)
 
 		# ── Resolve typecast function based on dtype/backend ────────────────
 		self.cast = config.resolve(config.sample.input_dtype, config.buffer.backend, "cast")

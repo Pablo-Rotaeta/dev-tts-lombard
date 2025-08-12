@@ -184,7 +184,7 @@ class LiveSource(SampleSource):
 		if not self._closed:
 			self._closed = True
 			try:
-                # Stop/close may raise if device disappeared; swallow to keep close idempotent.
+				# Stop/close may raise if device disappeared; swallow to keep close idempotent.
 				if self._stream is not None:
 					self._stream.stop()
 					self._stream.close()
