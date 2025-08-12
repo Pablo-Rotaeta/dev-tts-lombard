@@ -8,71 +8,68 @@ runtime behaviour across all pipeline components
 At the centre is the `ProcessingConfig` object,
 a composite config that aggregates sub-configs for
 each pipeline domain.
-Each sub-config is a pure dataclass with well-typed fields
-and domain-specific defaults.
+Each sub-config is a pure dataclass with well-typed fields,
+keyword-only construction, and domain-specific defaults.
 
 ## Design principles
 
 - **Structured, declarative config**
-All configuration is explicit, flat, and non-executable.
-No implicit logic, no runtime mutation.
+Configuration is explicit, flat, and non-executable.
+No runtime mutation.
 
 - **Two-level hierarchy**
-
 Configs are grouped into sections (`sample`, `buffer`, `source`, etc),
-each with flat key-value fields. No third-level nesting or ambiguous trees.
+each with flat key–value fields. No third-level nesting.
 
 - **Semantic clarity**
 Sections are disjoint. For example,
-`source.signal` and `sample.rate` are
-independent and cannot be aliased or overloaded.
+`source.signal` and `sample.rate` are independent and not aliased.
 
 - **Multi-target compatibility**
-Configs are designed to support round-trip mapping to:
+Designed to round-trip to:
+	- TOML (primary external format)
+	- JSON (flattened, via converter)
+	- YAML (2-level, via converter)
+	- CLI arguments: `--section.key value`
+	- MQTT topic/value pairs
 
-- TOML (primary external format)
-- JSON (flattened)
-- YAML (2-level)
-- CLI arguments: `--section.key value`
-- MQTT topic/value pairs
-
-**Pure input, strict boundaries**
-Sub-configs define only structure.
-All semantic validation and runtime interpretation
-is handled downstream by the relevant component.
+- **Validation at construction**
+Sub-configs validate their own fields once at build time
+(e.g., `rate > 0`, supported dtype labels).
+Cross-component checks (e.g., “window ≤ buffer size”) are performed by
+the **builder/coordinator** at startup, not inside the config classes.
 
 ## Backend-specific dtype resolution
 
-To support consistent, explicit control of dtype semantics across the pipeline,
-`ProcessingConfig` exposes a `.resolve()` method:
+To support explicit dtype semantics across the pipeline,
+`ProcessingConfig` exposes `.resolve()`:
 
 ```python
 cast_fn = cfg.resolve("i16", backend="array", key="cast")
-```
+````
 
-This resolves implementation-specific info (e.g. casting functions, array codes, subtype names)
-for the specified logical Nailon dtype (`i16`, `f64`, etc) and backend (`array`, `numpy`, `soundfile`).
+Typical lookups:
 
-Typical usage patterns include:
+* `typecode = cfg.resolve(dtype, backend, "typecode")`
+* `cast_fn  = cfg.resolve(dtype, backend, "cast")`
+* `subtype  = cfg.resolve(dtype, backend, "subtype")`  # file I/O codecs
 
-- `typecode = cfg.resolve(dtype, backend, "typecode")`
-- `cast_fn = cfg.resolve(dtype, backend, "cast")`
-- `subtype = cfg.resolve(dtype, backend, "subtype")`
-
-No shared utility functions are required elsewhere in the codebase;
-resolution is always accessed via the config object.
+A convenience `resolve_dtype_info` function is also re-exported for cases
+where you need resolution before a full `ProcessingConfig` exists.
 
 ## Directory contents
 
 ```
 configs/
-├── __init__.py        # Public re-exports for all config types
+├── __init__.py        # Public re-exports for all config types and helpers
 ├── config.py          # ProcessingConfig: central aggregate config
-├── dtypes.py          # Internal dtype backend info resolver
-├── sample.py          # SampleConfig: rates and input/output formats
-├── buffer.py          # BufferConfig: size, backend, dtype
+├── dtypes.py          # Internal dtype backend resolver
+├── types.py           # Shared aliases (e.g., WindowSizes)
+├── errors.py          # ConfigError (build-time), InvariantError (hot-loop)
+├── sample.py          # SampleConfig: rate and input/output formats
+├── buffer.py          # BufferConfig: size, backend, processing dtype
 ├── source.py          # SourceConfig: input signal description
-├── feature.py         # FeatureConfig: tracking and feature windowing
+├── feature.py         # FeatureConfig: feature parameters (e.g., window sizes)
 ```
 
 Each file defines a self-contained section.
@@ -81,27 +78,50 @@ All are bundled by `ProcessingConfig`.
 ## Example usage
 
 ```python
-from nailon.configs import ProcessingConfig
-
-cfg = ProcessingConfig(
-    sample=dict(rate=16000, input_dtype="i16", output_dtype="f32"),
-    source=dict(type="generated", signal="sine", freq=440.0, amplitude=1000),
-    buffer=dict(size=8, backend="array"),
+from nailon.configs import (
+	ProcessingConfig, SampleConfig, SourceConfig, BufferConfig, FeatureConfig
 )
 
-print(cfg.sample.rate)  # → 16000
-print(cfg.resolve("f32", "array", "typecode"))  # → 'f'
+sample   = SampleConfig(rate=16000, input_dtype="i16", output_dtype="f64")
+source   = SourceConfig(type="generated", signal="sine", freq=440.0, amplitude=1000)
+buffer   = BufferConfig(size=8, backend="array", processing_dtype="f64")
+features = FeatureConfig(window_sizes=(256, 512, 1024))  # tuple-only; () allowed
+
+cfg = ProcessingConfig(sample=sample, source=source, buffer=buffer, features=features)
+
+# dtype helper (also available directly as `resolve_dtype_info`)
+typecode = cfg.resolve(dtype="f32", backend="array", key="typecode")
+caster   = cfg.resolve(dtype=cfg.sample.input_dtype, backend=cfg.buffer.backend, key="cast")
 ```
 
-## Notes
+**Notes**
 
-- Only import via `from nailon.configs import ...`, not individual files.
-- `ProcessingConfig` is the single entry point passed to most components.
-- Each component reads only its relevant section (e.g. `cfg.source`, `cfg.buffer`).
-- Type resolution is always explicit and backend-specific, accessed via `.resolve()`.
+* All constructors are **keyword-only**.
+* `FeatureConfig.window_sizes` is a **tuple** (not a list). Empty `()` means “no windowed features”;
+any processor that requires at least one window should validate that at build time.
+* Buffer normalisation/scaling happens inside the buffer; processors see values in the **processing dtype**.
+
+## From TOML (builder hint)
+
+TOML arrays arrive as Python lists; convert to tuples explicitly at the boundary:
+
+```python
+# Example adapter (build-time only)
+def make_feature_config_from_toml(t):
+	raw = t.get("window_sizes", [])  # list from TOML
+	return FeatureConfig(window_sizes=tuple(raw))
+```
+
+Keep this conversion outside `FeatureConfig` so the class contract is unambiguous (“tuple in, tuple stored”).
+
+## Validation and errors
+
+All configs validate **once at construction** (build-time). Typical failures raise a structured `ConfigError`
+that can be sent over MQTT as a two-tier TOML payload. In the hot loop, fatal invariant violations raise
+`InvariantError` and the process exits; these are not handled inside the loop.
 
 ## Status
 
 This component is considered **stable**.
-The field names, structure, and dtype resolution system are final.
-Only additions (e.g. TOML I/O, CLI adapters) are expected in the future.
+Field names, structure, and the dtype resolution system are final.
+Future work focuses on adapters (TOML I/O, CLI) and additional validation helpers.
