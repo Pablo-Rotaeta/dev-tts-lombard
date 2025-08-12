@@ -1,61 +1,80 @@
+# nailon/configs/config.py
 """
-Defines ProcessingConfig, the aggregated configuration object for Nailon.
+ProcessingConfig — aggregated configuration object for Nailon.
 
-This class unifies subconfigs for sample format, input source, buffer backend,
-and feature tracking. It also exposes a dtype resolution utility that allows
-components to resolve backend-specific type metadata at runtime.
+Purpose:
+	Unify sub-configs for sample format, input source, buffer backend, and
+	feature tracking. Provide a single entry point for dtype metadata lookup.
 
-No resolution is done pre-emptively: components are responsible for requesting
-the dtype information they need, using the .resolve() method.
+Design:
+	- Keyword-only construction (via call sites) for clarity.
+	- One-time validation: ensure nested types are the expected classes.
+	- Expose a `resolve(...)` helper that defers backend import/work until needed.
 
-Example usage:
-	cfg = ProcessingConfig()
-	cast_fn = cfg.resolve(cfg.sample.input_dtype, cfg.buffer.backend, "cast")
+Why not merge all fields into one giant dataclass?
+	Separation keeps each config focused and testable. The coordinator can
+	construct this aggregate from TOML without entangling responsibilities.
 """
 
-from .sample   import SampleConfig
-from .source   import SourceConfig
-from .buffer   import BufferConfig
-from .feature  import FeatureConfig
-from .dtypes   import resolve_dtype_info
+from .sample  import SampleConfig
+from .source  import SourceConfig
+from .buffer  import BufferConfig
+from .feature import FeatureConfig
+from .dtypes  import resolve_dtype_info
+
 
 class ProcessingConfig:
 	"""
-	Aggregated pipeline configuration for Nailon.
+	Aggregated configuration (validated at construction).
 
-	This config object collects all runtime parameters relevant to a
-	Nailon pipeline, including input formats, buffer sizing, storage
-	backends, and feature tracking.
+	Attributes:
+		sample: SampleConfig
+		source: SourceConfig
+		buffer: BufferConfig
+		features: FeatureConfig
 
-	It also exposes a general dtype resolution function:
-		cfg.resolve(dtype, backend, key)
-	This allows components to retrieve backend-specific implementation
-	details on demand, without relying on shared utility state.
+	Methods:
+		resolve(dtype, backend, key): Map user-facing dtype labels to backend-
+			specific artifacts (e.g., NumPy dtype, array typecode, caster).
 	"""
 
 	def __init__(
-		self,
+		self, *,
 		sample: SampleConfig = SampleConfig(),
 		source: SourceConfig = SourceConfig(),
 		buffer: BufferConfig = BufferConfig(),
-		features: FeatureConfig = FeatureConfig()
+		features: FeatureConfig = FeatureConfig(),
 	):
-		self.sample   = sample
-		self.source   = source
-		self.buffer   = buffer
+		# Store references exactly as provided; sub-configs already self-validated.
+		self.sample = sample
+		self.source = source
+		self.buffer = buffer
 		self.features = features
 
-		# Bind resolver function for downstream use
+		# Central dtype resolver passthrough (lazy; does not import backends unless used).
 		self.resolve = resolve_dtype_info
 
+		# One-time aggregation validation (type sanity only).
+		self._validate()
+
+	def _validate(self) -> None:
+		# -- why: catching wrong object types here produces early, actionable errors
+		if not isinstance(self.sample, SampleConfig):
+			raise ValueError(f"ProcessingConfig.sample must be SampleConfig, got {type(self.sample).__name__}")
+		if not isinstance(self.source, SourceConfig):
+			raise ValueError(f"ProcessingConfig.source must be SourceConfig, got {type(self.source).__name__}")
+		if not isinstance(self.buffer, BufferConfig):
+			raise ValueError(f"ProcessingConfig.buffer must be BufferConfig, got {type(self.buffer).__name__}")
+		if not isinstance(self.features, FeatureConfig):
+			raise ValueError(f"ProcessingConfig.features must be FeatureConfig, got {type(self.features).__name__}")
+
 	def __str__(self) -> str:
-		# Summary string with minimal hard-coded backend assumptions
 		return (
 			"ProcessingConfig(\n"
-			f"  sample:     {self.sample}\n"
-			f"  source:     {self.source}\n"
-			f"  buffer:     {self.buffer}\n"
-			f"  features:   {self.features}\n"
-			f"  dtype resolver available via `.resolve(dtype, backend, key)`\n"
+			f"  sample:   {self.sample}\n"
+			f"  source:   {self.source}\n"
+			f"  buffer:   {self.buffer}\n"
+			f"  features: {self.features}\n"
+			f"  dtype resolver via `.resolve(dtype, backend, key)`\n"
 			")"
 		)
