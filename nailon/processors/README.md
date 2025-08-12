@@ -11,8 +11,6 @@ from nailon.configs import (
 )
 ````
 
----
-
 ## Design principles
 
 * **Keyword-only construction**
@@ -33,8 +31,6 @@ from nailon.configs import (
 * **Microservice-friendly**
   Matches the two-tier TOML → MQTT model: a service listens for its declarative config, builds a pipeline, and reports errors/results back over MQTT.
 
----
-
 ## Public surface
 
 * `SampleConfig` — nominal tick rate and I/O dtype labels.
@@ -46,8 +42,6 @@ from nailon.configs import (
 * `resolve_dtype_info` — function to obtain backend-specific casting/dtype/typecode.
 
 All are re-exported via `nailon.configs`.
-
----
 
 ## Quick start
 
@@ -73,8 +67,6 @@ cast_i16_to_proc = cfg.resolve(dtype="i16", backend=cfg.buffer.backend, key="cas
 * `FeatureConfig.window_sizes` is a **tuple** (not a list). Empty `()` means “no windowed features”; any processor that requires at least one window should validate that at build-time.
 * Buffer normalisation/scaling happens inside the buffer; processors see values in the **processing dtype**.
 
----
-
 ## From TOML (builder hint)
 
 TOML arrays arrive in Python as lists; convert to tuples explicitly at the boundary:
@@ -87,8 +79,6 @@ def make_feature_config_from_toml(t):
 ```
 
 Keep this conversion outside `FeatureConfig` so the class contract is unambiguous (“tuple in, tuple stored”).
-
----
 
 ## Coordination and validation (build-time)
 
@@ -108,8 +98,6 @@ def validate_windows_vs_buffer(features: FeatureConfig, buffer: BufferConfig) ->
 
 (Planned: raise a structured `ConfigError` that can be serialised onto MQTT.)
 
----
-
 ## ProcessingConfig and dtype resolution
 
 `ProcessingConfig` aggregates sub-configs and provides a single point to resolve dtype metadata:
@@ -122,8 +110,6 @@ to_proc  = cfg.resolve(dtype=cfg.sample.input_dtype, backend=cfg.buffer.backend,
 
 Resolution is **lazy**; no backend imports are performed unless requested.
 
----
-
 ## FeatureConfig in detail
 
 * **Type**: `window_sizes: WindowSizes` where `WindowSizes = Tuple[int, ...]`.
@@ -131,15 +117,43 @@ Resolution is **lazy**; no backend imports are performed unless requested.
 * **Empty allowed**: `()` means “no windowed features” (the builder or processor may enforce non-empty when required).
 * **One-time validation**: values must be positive integers; order is not enforced by default (a policy we can enable later).
 
----
+Got it—and noted on the bars/decorations. I’ll stick to your style.
+
+Here’s a tiny, low-churn addition you can drop into the README (fits what we implemented, no fluff):
+
+## Validation and errors
+
+All configs validate **once at construction** (build-time). Typical failures raise `ValueError` for now; a structured `ConfigError` is planned and will be serialisable on MQTT.
+
+Guarantees:
+- Constructors are **keyword-only** (positional args rejected).
+- Values are checked for type/shape and basic constraints (e.g., `rate > 0`, supported dtype labels).
+- Cross-component checks (e.g., “window ≤ buffer size”) are done by the **builder**.
+
+Example (expected failure):
+
+```python
+from nailon.configs import SampleConfig
+SampleConfig(rate=0)  # ValueError: SampleConfig.rate must be a positive int
+````
+
+## Examples and tests
+
+Demos live in `nailon/demos/` and illustrate config usage:
+
+* `sample_config.py`, `source_config.py`, `configs_config.py`
+
+Lightweight tests live in `nailon/tests/` and can be run as scripts:
+
+* `test_sample_config.py`, `test_source_config.py`, `test_configs_validation.py`
+
+```
 
 ## Gotchas
 
 * **Positional arguments are rejected** for all configs (keyword-only).
 * **Do not validate cross-component constraints inside configs** (e.g., “window fits buffer”) — perform those in the builder once.
 * **Timebase**: `SampleConfig.rate` expresses nominal ticks per unit (Hz for audio). If you need non-audio or non-unit fractional tick sizes, introduce a rational timebase in the buffer/pipeline (separate design note).
-
----
 
 ## Changelog (recent)
 
@@ -148,8 +162,6 @@ Resolution is **lazy**; no backend imports are performed unless requested.
 * Added shared alias `WindowSizes` and re-exported it from `nailon.configs`.
 * Re-exported `resolve_dtype_info` from `nailon.configs` for convenience.
 * Clarified builder-time responsibilities vs runtime behaviour.
-
----
 
 ## Status
 
