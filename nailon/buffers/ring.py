@@ -17,7 +17,7 @@ This class is low-latency, forward-only, and suitable for online pipelines.
 import array
 
 from nailon.buffers.interface import SampleBuffer
-from nailon.configs import ProcessingConfig
+from nailon.configs import ProcessingConfig, ConfigError, InvariantError
 from nailon.sources.interface import SampleSource
 
 
@@ -68,7 +68,13 @@ class RingBuffer(SampleBuffer):
 			self.buffer = np.zeros(self.size, dtype=np_dtype)
 
 		else:
-			raise ValueError(f"Unsupported buffer backend: '{self.backend}'")
+			# Build-time invalid backend — keep error family consistent
+			raise ConfigError.unsupported_value(
+				component="RingBuffer",
+				field="backend",
+				value=self.backend,
+				allowed=["array", "numpy"],
+			)
 
 		self.write_index = 0
 		self._prefill_dual_inverted()
@@ -83,7 +89,15 @@ class RingBuffer(SampleBuffer):
 		# Step 1: Pull `size + 1` real samples for bootstrap (first for real hop, rest for mirrored prefill)
 		for _ in range(self.size + 1):
 			if self.source.done():
-				raise RuntimeError("Source exhausted before buffer prefill completed.")
+				# Build-time failure: source too short to create synthetic history
+				raise ConfigError(
+					code="CONFIG/SOURCE_TOO_SHORT",
+					message="Source exhausted before buffer prefill completed",
+					component="RingBuffer",
+					field="size",
+					value=self.size,
+					context={"required_samples_for_prefill": self.size + 1},
+				)
 			sample = self.source.pull()
 			self._bootstrap_data.append(sample)
 
@@ -148,9 +162,11 @@ class RingBuffer(SampleBuffer):
 		return self._pre_hop_error("removed")
 
 	def _pre_hop_error(self, name: str):
-		raise RuntimeError(
-			f"Cannot call `{name}()` before first hop(). "
-			"Buffer must be populated with real samples first."
+		# Hot-loop misuse: unified runtime error family
+		raise InvariantError(
+			message=f"Cannot call `{name}()` before first hop(); buffer not yet populated with real samples",
+			component="RingBuffer",
+			context={"method": name},
 		)
 
 	def _real_peek(self, offset: int = 0) -> float:
@@ -164,10 +180,14 @@ class RingBuffer(SampleBuffer):
 			float: Sample value at that offset.
 
 		Raises:
-			IndexError: If offset is negative or exceeds buffer size.
+			InvariantError: If offset is negative or exceeds buffer size.
 		"""
 		if offset < 0 or offset >= self.size:
-			raise IndexError(f"Offset {offset} out of bounds (0–{self.size - 1})")
+			raise InvariantError(
+				message=f"peek offset {offset} out of bounds (0–{self.size - 1})",
+				component="RingBuffer",
+				context={"offset": offset, "size": self.size},
+			)
 
 		index = (self.write_index - 1 - offset) % self.size
 		return self.buffer[index]

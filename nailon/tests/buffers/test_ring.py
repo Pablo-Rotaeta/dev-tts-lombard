@@ -10,7 +10,7 @@ This test verifies:
 """
 
 from nailon.buffers.ring import RingBuffer
-from nailon.configs import ProcessingConfig, SampleConfig, SourceConfig, BufferConfig
+from nailon.configs import ProcessingConfig, SampleConfig, SourceConfig, BufferConfig, InvariantError
 from nailon.sources.generated import GeneratedSource
 
 
@@ -52,7 +52,7 @@ def test_ringbuffer_prefill_and_hop():
 		try:
 			fn()
 			raise RuntimeError(f"{fn_name}() before first hop() should raise")
-		except RuntimeError:
+		except InvariantError:
 			pass
 
 	# k = 0 (first hop): added = x_0, removed = -x_N

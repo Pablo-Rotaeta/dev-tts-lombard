@@ -1,18 +1,17 @@
 """
 Demo: RingBuffer sample evolution with hop and dual-inverted prefill.
 
-This script instantiates a RingBuffer, fills it using dual-axis inverted
-bootstrap prefill, and then performs sample-wise updates using a dummy
-AudioProvider source. After each `hop()`, it prints:
+This script builds a ProcessingConfig, wires a GeneratedSource into a RingBuffer,
+shows the prefilled (synthetic) history, then advances the stream one sample at a time.
 
-- The five most recent samples (peeked)
-- The sample that was removed
-- The sample that was just added
+After each hop():
+	- prints the five most recent samples via peek(0..4)
+	- prints the sample removed and the sample added
 
-Intended for:
-- Manual inspection of ring buffer behaviour
-- Verifying correct offset logic in `peek()`
-- Debugging stream progression and overwrite logic
+Use this to sanity-check:
+	- dual-inverted prefill (initial snapshot)
+	- peek() offset logic
+	- added()/removed() tracking
 """
 
 from nailon.buffers.ring import RingBuffer
@@ -20,48 +19,41 @@ from nailon.configs import ProcessingConfig, SampleConfig, SourceConfig, BufferC
 from nailon.sources.generated import GeneratedSource
 
 
-def demo():
-	"""Visualise buffer contents as they evolve during streaming."""
+def demo() -> None:
+	# Build a small, readable configuration
 	cfg = ProcessingConfig(
-		sample=SampleConfig(
-			rate=16000,
-			input_dtype="i16",
-			output_dtype="f64",
-		),
-		source=SourceConfig(
-			signal="sine",
-			freq=440.0,
-			amplitude=10000,
-			max_samples=32,
-		),
-		buffer=BufferConfig(
-			size=8,
-			processing_dtype="f64",
-			backend="array",
-		),
+		sample=SampleConfig(rate=16000, input_dtype="i16", output_dtype="f64"),
+		source=SourceConfig(type="generated", signal="sine", freq=440.0, amplitude=10000, max_samples=32),
+		buffer=BufferConfig(size=8, backend="array", processing_dtype="f64"),
 	)
 
-	# Use a GeneratedSource to simulate audio input
-	source = GeneratedSource(cfg)
-	buffer = RingBuffer(cfg, source)
+	# Wire components (GeneratedSource → RingBuffer)
+	src = GeneratedSource(cfg)
+	buf = RingBuffer(cfg, src)
 
-	print("🎧 RingBuffer state after each hop():")
-	print("     peek(0:5)        |  removed   |   added")
-	print("──────────────────────────────────────────────────")
+	# Show the synthetic history created by dual-inverted prefill (before any real hop)
+	print("Initial synthetic history (oldest → newest):")
+	print(buf.snapshot())
+	print()
+
+	print("After each hop(): peek(0..4), removed, added")
+	print("idx  recent[0..4]                 removed      added")
 
 	try:
 		for i in range(20):
-			buffer.hop()
-			peeked = [f"{buffer.peek(k):7.1f}" for k in range(5)]
-			print(
-				f"[{i:02}] {peeked} | {buffer.removed():>8.1f} | {buffer.added():>8.1f}"
-			)
+			buf.hop()  # advance by one real sample
+
+			# show up to 5 most-recent samples; fewer if buffer is smaller
+			kmax = min(5, buf.size)
+			recent = [f"{buf.peek(k):7.1f}" for k in range(kmax)]
+			print(f"{i:02}   {recent!r:<28}  {buf.removed():>8.1f}  {buf.added():>8.1f}")
+
 	except StopIteration:
-		print("🔚 End of audio stream.")
+		print("End of input stream.")
 
-	source.close()
+	finally:
+		src.close()
 
 
-# ── CLI entrypoint ─────────────────────────────────────────────
 if __name__ == "__main__":
 	demo()
