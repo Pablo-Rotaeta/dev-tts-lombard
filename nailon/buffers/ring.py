@@ -72,9 +72,6 @@ class RingBuffer(SampleBuffer):
 
 		self.write_index = 0
 		self._prefill_dual_inverted()
-		self.peek = self.peek
-		self.added = self.added
-		self.removed = self.removed
 		self.hop = self._bootstrap_hop  # Use delayed hop until prefill data is exhausted
 
 	# ─────────────────────────────────────────────────────────────────────
@@ -101,11 +98,6 @@ class RingBuffer(SampleBuffer):
 		# Step 3: Initialise _added and _removed to reflect the pre-hop state
 		self._added = self.buffer[(self.write_index - 1) % self.size]
 		self._removed = self.buffer[self.write_index % self.size]
-
-	# ─────────────────────────────────────────────────────────────────────
-
-	def _pre_hop_error(self, *args, **kwargs):
-		raise RuntimeError("Cannot access buffer state before first hop().")
 
 	# ─────────────────────────────────────────────────────────────────────
 
