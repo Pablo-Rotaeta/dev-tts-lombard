@@ -72,6 +72,7 @@ All audio arriving at sources is treated as **integer PCM**. No implicit normali
 * `wave.py`: WAV file reader (standard PCM only). Enforces mono, bit-width match, and sample-rate match. 8-bit unsigned handling controlled by `wave_u8_policy`.
 * `soundfile.py`: Generic PCM reader via `soundfile`. **Benchmark/demo only**; strictly one-frame reads; intentionally slow for per-sample access.
 * `generated.py`: Synthetic sine/test signal generator. Uses an O(1) recursive oscillator; emits integer PCM via the configured input dtype.
+* `callback.py`: Orchestrator-backed, pull-only source. Computes the next sample on demand (used for downstream, transformed streams).
 * `interface.py`: `SampleSource` abstract base (pull/done/close and invariant guard).
 
 All sources are configured via `SourceConfig`, typically within a `ProcessingConfig`.
