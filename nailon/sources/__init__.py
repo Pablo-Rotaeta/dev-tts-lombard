@@ -18,6 +18,7 @@ Notes
 from .interface import SampleSource
 from .generated import GeneratedSource
 from .wave import WaveSource
+from .callback import CallbackSource
 
 # Soundfile is optional; provide a helpful placeholder if import fails.
 try:
@@ -66,4 +67,5 @@ __all__ = [
 	"WaveSource",
 	"SoundfileSource",
 	"LiveSource",
+	"CallbackSource",
 ]
