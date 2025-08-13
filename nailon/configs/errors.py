@@ -183,6 +183,61 @@ class ConfigError(NailonError):
 			context=ctx,
 		)
 
+	# --- Added helpers used elsewhere (buffers/sources) -------------------
+
+	@staticmethod
+	def type_error(*, component: str, field: str, value: Any, expected: str, context: Mapping[str, Any] | None = None) -> "ConfigError":
+		"""
+		Wrong Python type for a field at build time.
+		`expected` is a short human-readable hint, e.g. "int > 0".
+		"""
+		ctx: dict[str, Any] = dict(context or {})
+		ctx["expected"] = expected
+		return ConfigError(
+			code="CONFIG/TYPE_ERROR",
+			message=f"{field} has wrong type; expected {expected}",
+			component=component,
+			field=field,
+			value=value,
+			context=ctx,
+		)
+
+	@staticmethod
+	def conflict(*, component: str, field: str, value: Any = None, context: Mapping[str, Any] | None = None) -> "ConfigError":
+		"""
+		Illegal/contradictory combination of fields for a component.
+		Example: seed_history provided when prefill='mirror'.
+		"""
+		return ConfigError(
+			code="CONFIG/CONFLICT",
+			message="Conflicting configuration",
+			component=component,
+			field=field,
+			value=value,
+			context=dict(context or {}),
+		)
+
+	@staticmethod
+	def samplerate_mismatch(
+		*, component: str, field: str = "rate", value: int | float | None = None,
+		expected: int | float | None = None, context: Mapping[str, Any] | None = None
+	) -> "ConfigError":
+		"""
+		File/device sample rate doesn't match SampleConfig.rate.
+		Include `expected` to help operators.
+		"""
+		ctx: dict[str, Any] = dict(context or {})
+		if expected is not None:
+			ctx["expected"] = expected
+		return ConfigError(
+			code="CONFIG/SAMPLERATE_MISMATCH",
+			message="Sample rate mismatch",
+			component=component,
+			field=field,
+			value=value,
+			context=ctx,
+		)
+
 
 # --- Hot-loop invariant error -------------------------------------------------
 
