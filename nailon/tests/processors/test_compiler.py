@@ -1,6 +1,6 @@
-# nailon/tests/test_processors_compiler.py
+# nailon/tests/processors/test_compiler.py
 """
-Tests: slot compiler (writers, requirements, ordering).
+Tests: slot compiler (writers, requirements, ordering, cycles, seed conflicts).
 
 Standalone: run as a script (no framework).
 """
@@ -51,8 +51,41 @@ def test_topological_ordering():
 	for s in ("current", "a", "b", "c"):
 		assert s in slots.index, f"slot {s} missing"
 
+
+def test_cycle_detected():
+	# p1 needs 'b' and provides 'a'; p2 needs 'a' and provides 'b' → cycle
+	p1 = P("p1", req=("b",), prov=("a",))
+	p2 = P("p2", req=("a",), prov=("b",))
+	try:
+		compile_slots(processors=(p1, p2), seeds=("current",))
+		assert False, "cycles must raise ConfigError"
+	except ConfigError:
+		pass
+
+
+def test_seed_vs_processor_conflict():
+	# If a processor also provides a seeded name (e.g., 'current'), it must raise
+	p = P("clobber_seed", req=(), prov=("current",))
+	try:
+		compile_slots(processors=(p,), seeds=("current", "removed"))
+		assert False, "processor providing a seeded name must raise"
+	except ConfigError:
+		pass
+
+
+def test_only_seeds_is_ok_and_slotbank_shape():
+	# No processors: just seeds produce a valid SlotBank
+	slots, ordered = compile_slots(processors=(), seeds=("current", "removed"))
+	assert ordered == [], "no processors expected"
+	assert set(slots.index.keys()) == {"current", "removed"}
+	assert len(slots.values) == 2, "values list must match slot count"
+
+
 if __name__ == "__main__":
 	test_duplicate_writers_rejected()
 	test_missing_provider_rejected()
 	test_topological_ordering()
-	print("OK: slot compiler writers/requirements/ordering")
+	test_cycle_detected()
+	test_seed_vs_processor_conflict()
+	test_only_seeds_is_ok_and_slotbank_shape()
+	print("OK: slot compiler writers/requirements/ordering/cycles/seeds")

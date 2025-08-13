@@ -183,7 +183,6 @@ class ConfigError(NailonError):
 			context=ctx,
 		)
 
-	# --- Added helpers used elsewhere (buffers/sources) -------------------
 
 	@staticmethod
 	def type_error(*, component: str, field: str, value: Any, expected: str, context: Mapping[str, Any] | None = None) -> "ConfigError":

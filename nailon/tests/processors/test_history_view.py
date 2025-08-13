@@ -1,4 +1,4 @@
-# nailon/tests/test_processors_history_view.py
+# nailon/tests/processors/test_history_view.py
 """
 Tests: HistoryView semantics (peek and iteration).
 
@@ -26,6 +26,15 @@ def test_peek_and_iter():
 	except InvariantError:
 		pass
 
+
+def test_len_and_last():
+	# Small sanity: last element via peek equals the last in iteration
+	h = HistoryView([-2.0, -1.0, 0.0])
+	assert h.peek(0) == 0.0
+	assert list(h)[-1] == h.peek(0)
+
+
 if __name__ == "__main__":
 	test_peek_and_iter()
+	test_len_and_last()
 	print("OK: HistoryView semantics")

@@ -16,10 +16,23 @@ Contract
 Why compile indices?
 	Avoid per-tick dict lookups. Name→index happens once in bind().
 
+History budget hint (build-time only)
+-------------------------------------
+Some processors need a minimum amount of readable history from the buffer
+(e.g., a peek-tap for offsets=(0,7,25) needs 26 samples). To keep the hot
+loop free of checks while still right-sizing buffers and emitting useful
+build-time notices, a processor may override history_depth_hint() to
+declare its minimum requirement. The orchestrator can then enforce that
+the configured buffer size is large enough, and optionally suggest a
+power-of-two size for peek-heavy pipelines.
+
 Notes
 -----
 - No runtime validation inside update(); this is a hot loop.
 - A processor may keep internal state; store it as private attributes.
+- Access to the bound SampleBuffer is allowed (e.g., for direct storage
+  indexing in specialised processors), but most processors should prefer
+  slot-only I/O for clarity and composition.
 """
 
 from __future__ import annotations
@@ -51,6 +64,23 @@ class Processor(ABC):
 		"""
 		return {}
 
+	def history_depth_hint(self) -> int:
+		"""
+		Optional: minimal history depth (in samples) required by this processor.
+
+		Default: 0 (no explicit history requirement).
+
+		Examples:
+			- A peek-tap that exposes offsets (0, 7, 25) would return 26.
+			- A windowed tracker that conceptually needs W samples may return W.
+
+		Why:
+			Allows the builder to validate buffer size once at startup and
+			emit guidance (e.g., “buffer larger than required”, “consider
+			next power-of-two”) without adding branches in the hot loop.
+		"""
+		return 0
+
 	# --- Binding (performed once by orchestrator) ---------------------------
 
 	def bind(self, *, buffer: SampleBuffer, slots: SlotBank) -> None:
@@ -58,10 +88,13 @@ class Processor(ABC):
 		Compile name→index and cache fast references for the hot loop.
 
 		We store:
-			- self._buf: SampleBuffer (for peek/added/removed)
+			- self._buf: SampleBuffer (for peek/added/removed or direct storage access)
 			- self._vals: list (mutable slot values, per tick)
 			- self._ridx: tuple[int, ...] (indices aligned with requires())
 			- self._widx: tuple[int, ...] (indices aligned with provides())
+
+		No validation here: the orchestrator/slot-compiler guarantees that
+		all required slots are provided exactly once before bind() is called.
 		"""
 		self._buf = buffer
 		self._vals = slots.values

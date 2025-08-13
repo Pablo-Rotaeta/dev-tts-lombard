@@ -11,5 +11,12 @@ Public surface:
 from .interface import Processor
 from .slots     import SlotBank, compile_slots
 from .history   import HistoryView
+from .peek      import Peek
 
-__all__ = ["Processor", "SlotBank", "compile_slots", "HistoryView"]
+__all__ = [
+	"Processor",
+	"SlotBank",
+	"compile_slots",
+	"HistoryView",
+	"Peek",
+]
