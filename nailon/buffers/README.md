@@ -29,6 +29,7 @@ the buffer fetches or computes them from its backing source.
 `processing_dtype` (`float32` or `float64`)
 * All casting behaviour is defined by the
 `BufferConfig` and `ProcessingConfig`
+* End-of-stream is signalled by `StopIteration` during `hop()`
 
 ## Design principles
 
@@ -37,12 +38,12 @@ buffers are small and constant-sized to avoid accumulation delays
 * **No mutation**:
 buffer state is strictly forward-moving; no rewinding or repositioning
 * **Deterministic conversion**:
-all dtype casts follow an explicit mapping (via `DTYPE_INFO`)
+all dtype casts follow an explicit mapping (via the config resolver)
 * **Backend-neutral**:
 buffers support multiple storage implementations
 (e.g., canonical array.array; numpy is supported but has higher per-sample overhead)
 
-### 🆕 Dual-inverted prefill
+### Dual-inverted prefill
 
 To guarantee valid processing from the first frame onward,
 all buffers apply a **dual-inverted prefill** strategy during initialisation.
@@ -54,12 +55,13 @@ This ensures that:
 
 #### What is dual-inverted prefill?
 
-Dual-inverted prefill initializes the buffer with a time-reversed and sign-inverted copy of
-the first N signal samples after the start sample.
-The initial sample x₀ at t=0 is treated as the pivot, anchoring the start of real data.
+Dual-inverted prefill initialises the buffer with a time-reversed and sign-inverted copy of
+the first `N` signal samples *after* the initial sample `x₀`, where `N = buffer_size`.
+Concretely, the buffer is filled with `[-x_N, -x_{N-1}, …, -x_1]` so that the first real hop
+can insert `x₀` without creating onset artefacts.
 
 This creates an antisymmetric buffer around the pivot point,
-preserving numerical continuity and preventing onset artifacts such as
+preserving numerical continuity and preventing onset artefacts such as
 DC jumps, energy spikes, or derivative pollution — unlike zero-padding.
 
 This gives us a plausible "past history" of the signal,
@@ -71,19 +73,37 @@ Zero-padding creates a step response when the first real sample is inserted, whi
 
 #### Behaviour
 
-* Prefill reads exactly `buffer_size` samples from the source
-* If fewer are available, an exception is raised
-* The first real sample is **not reused** — it is considered "already consumed" by prefill
-* Bootstrap continues by reinserting the prefilled values in order before normal streaming begins
+* Prefill reads exactly `buffer_size + 1` samples from the source: `x₀, x₁, …, x_N`
+* The buffer is initialised with `[-x_N, -x_{N-1}, …, -x_1]` (no duplicate of `x₀`)
+* The subsequent **bootstrap phase** performs `buffer_size + 1` hops by reinserting `x₀, x₁, …, x_N` in order
+  before switching to normal streaming from the source
+* On the **first** bootstrap hop: `added = x₀`, `removed = -x_N`
+* After the bootstrap phase, all hops pull fresh samples from the source
 
 ## Available implementations
-
 
 * `ring.py`:
 Standard ring buffer using Python `array` module.
 Optimised for simple audio pipelines and fixed-size processing windows.
-numpy backends are available but generally slower for per-sample access.
+NumPy backends are available but generally slower for per-sample access.
 
+## API surface
+
+* `hop()` — advance by one sample (bootstrap until exhausted, then real-time)
+* `peek(offset)` — `offset=0` is newest; larger offsets walk back in time
+* `added()` — last value written by the most recent hop
+* `removed()` — value overwritten by the most recent hop
+* `snapshot()` — full buffer from oldest to newest (copy)
+
+## Errors and invariants
+
+* Construction failures raise **`ConfigError`**:
+  * unsupported backend
+  * source too short for prefill
+* Misuse in the hot loop raises **`InvariantError`**:
+  * calling `peek()/added()/removed()` before the first hop
+  * `peek(offset)` out of bounds
+* Normal end-of-stream is signalled by **`StopIteration`** from `hop()`
 
 ## Configuration
 
@@ -102,14 +122,3 @@ cfg = ProcessingConfig(
 		backend="array"
 	)
 )
-```
-
-## Future directions
-
-Planned extensions include:
-
-* Dynamic buffer resizing (under controlled conditions)
-* Timestamp-aware buffering for synchronisation
-* Pluggable overflow behaviour (e.g., blocking, skipping)
-* Multiple parallel buffers for multi-channel audio
-
