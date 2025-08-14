@@ -123,6 +123,59 @@ cfg.resolve("f64", "array", "cast")(-1.23)  # → -1.23 as float64
 - No component should import `dtypes.py` directly.
 - `cfg.resolved_info[...]` is retained for transition only and will be deprecated.
 
+## Orchestrator contract
+
+The orchestrator is the only place that coordinates configuration, bootstrap, and per-tick execution. Components remain declarative and stateless with respect to control flow.
+
+### Responsibilities
+
+Build time (startup)
+
+- Construct rings and banks
+	- Head ring uses `prefill='mirror'` and pulls `size+1` real samples to fabricate a symmetric fake history.
+	- Pivoted rings use `prefill='external'` and are **seeded by the orchestrator** (no pulls during prefill).
+- Enforce size constraints
+	- At each pivot: `downstream.size ≤ upstream.size`, else raise `ConfigError("CONFIG/CONFLICT")` with context.
+- Compile slot banks and order processors
+	- Collect seeds (at minimum `"current"`, often `"prev"`), merge with each processor’s `requires()`/`provides()`.
+	- Run the compiler to get a `SlotBank` and a topological processor order. Duplicate writers or missing providers raise `ConfigError`.
+- Prefill for pivots (transform-specific, history-only)
+	- Take an upstream **history snapshot** (oldest→newest), then select the last `N_out` where `N_out = downstream.size`.
+	- Wrap that slice in a `HistoryView` and call the transform’s `prefill_from_history(history_view, slots)` to compute the downstream fake history and advance internal state.
+	- Seed the downstream ring with the returned history using external seeding (no future values; do not peek past the pivot point).
+
+Runtime (hot loop)
+
+- For each bank (stage) per tick
+	- Set `slots["current"] = ring.peek(0)` before running processors.
+	- Call processors in the compiled order. Processors **do not return**; they read from and write to the slot bank only.
+- Pivot between stages
+	- Read the transform’s output slot (convention `"transformed"` unless you configure another name).
+	- The downstream ring is backed by a `CallbackSource`; when it calls `pull()`, return the transform’s value for this tick.
+	- Set the downstream bank’s `"current"` accordingly and run its processors.
+- Publishing
+	- Choose gating/downsampling policy here. Processors always emit into slots; they never self-gate.
+
+Error contract
+
+- Build-time failures (validation, graph, size policy) → raise `ConfigError` with `component`, `field`, `value`, and `context` filled. The object’s `to_wire()` is two-tier-TOML compatible for MQTT.
+- Hot-loop invariant violations (e.g., using a closed source, calling `peek` before the first hop) → raise `InvariantError`. The runner publishes once and exits; no attempts to continue.
+
+Async/MQTT note
+
+- Orchestrators remain synchronous. If you need MQTT feedback or control, inject a lightweight event sink at build time; forward on a separate async task outside the hot loop.
+
+### Terms
+
+- **Ring**: a `SampleBuffer` (`RingBuffer`) with either `prefill='mirror'` (head) or `prefill='external'` (pivoted).
+- **Bank**: a `SlotBank` plus an ordered list of processors bound to a specific ring.
+- **Pivot**: transition point from one ring/bank to the next via a transform’s output slot (default `"transformed"`).
+
+### Bootstrap and one tick (ASCII)
+
+Head (mirror) → Bank A → Pivot → Bank B
+
+
 ## Status
 
 Nailon2 is actively developed.
