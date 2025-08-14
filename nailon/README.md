@@ -175,6 +175,36 @@ Async/MQTT note
 
 Head (mirror) → Bank A → Pivot → Bank B
 
+```
+
+```
+ Source ──pull──▶ Ring A (mirror prefill done)
+                      ▲             │
+                      │             ▼ peek(0) each tick
+                   snapshot      seed slots["current"]
+```
+
+Bank A processors (ordered) write slots (no returns)
+└── transform writes slots\["transformed"]
+
+CallbackSource(next\_fn = slots\["transformed"])
+│
+└─pull──▶ Ring B (external; preseeded from A’s history)
+│
+▼
+Bank B processors (ordered)
+
+```
+
+### Minimal pivot checklist
+
+- Check `downstream.size ≤ upstream.size` at build time.
+- Build `SlotBank` and order processors (no duplicate writers).
+- Prefill downstream with **history-only** values via `prefill_from_history(...)`.
+- Use a `CallbackSource` to feed the downstream ring at runtime from the transform’s output slot.
+- Seed `"current"` at each bank before calling `update()` on processors.
+- Choose and implement a publish policy outside the hot loop.
+```
 
 ## Status
 
