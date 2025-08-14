@@ -1,165 +1,102 @@
 # nailon/processors/delta.py
 """
-DeltaStats — per-sample delta/sign/zero-crossing features (no returns).
+DeltaStats — first-order deltas + sticky effective sign (no returns).
 
-Purpose
--------
-Compute small delta-based features early so downstream processors can reuse them.
+Contract
+--------
+- Reads:    ("prev", "current")
+- Writes:   ("delta", "abs_delta", "prev_sign", "cur_sign", "sign_change", "zero_crossing")
+- No returns; all outputs go into the shared SlotBank.
 
-Sign-change semantics
+Sticky effective sign
 ---------------------
-We treat "0 as positive" **for sign-change only**. That is:
-	- (-) → 0 and 0 → (-)   count as sign changes
-	- (+) ↔ 0               do *not* count as sign changes
-Zero-crossing still flags transitions to/from 0 and through 0 in the usual way.
+We want a robust, branch-minimal sign for streams that may contain exact or near
+zeros. Define:
 
-Slots
+    sgn_eps(x) = +1 if x >  eps
+                 -1 if x < -eps
+                  0 otherwise
+
+Then compute *effective* signs using the last non-zero sign to “stick” across the
+epsilon band:
+
+    prev_eff = sgn_eps(prev) or last_eff_sign
+    cur_eff  = sgn_eps(current) or prev_eff
+    last_eff_sign ← cur_eff        # update sticky state for next tick
+
+This yields a sign change iff prev_eff and cur_eff have opposite signs.
+
+Notes
 -----
-requires(): ("current", "prev")
-provides(): (
-	"delta", "abs_delta", "delta_sign",
-	"cur_sign", "prev_sign",
-	"sign_change", "zero_crossing", "is_identical",
-)
+- `zero_eps` controls the deadband around zero. With zero_eps==0.0, exact zeros
+  stick to the last non-zero sign.
+- Initial sticky state is +1 so the very first zero is treated as positive;
+  seeding ("prev","current") before the first update makes the result well-defined.
 """
 
 from __future__ import annotations
 
-from typing import Tuple
 from .interface import Processor
 
 
 class DeltaStats(Processor):
-	def __init__(self, *, zero_eps: float = 0.0, identical_eps: float = 0.0) -> None:
-		self._z = float(zero_eps)
-		self._e = float(identical_eps)
+	"""Per-sample delta and sticky sign tracker."""
 
-	def requires(self) -> Tuple[str, ...]:
-		return ("current", "prev")
+	def __init__(self, *, zero_eps: float = 0.0) -> None:
+		self._eps = float(zero_eps)
+		# Sticky sign seed; updated each tick after computing cur_eff.
+		self._last_sign = 1  # treat first "zero-ish" value as positive
 
-	def provides(self) -> Tuple[str, ...]:
-		return (
-			"delta",
-			"abs_delta",
-			"delta_sign",
-			"cur_sign",
-			"prev_sign",
-			"sign_change",
-			"zero_crossing",
-			"is_identical",
-		)
+	def requires(self) -> tuple[str, ...]:
+		return ("prev", "current")
 
-	def history_depth_hint(self) -> int:
-		return 1
+	def provides(self) -> tuple[str, ...]:
+		return ("delta", "abs_delta", "prev_sign", "cur_sign", "sign_change", "zero_crossing")
 
-	def bind(self, *, buffer, slots) -> None:
+	def bind(self, *, buffer, slots) -> None:  # noqa: D401
+		"""
+		Compile name→index and cache slot storage.
+
+		We don't read the buffer here (only slots), but we still call super().bind
+		for consistency and to get _vals/_ridx/_widx set up once.
+		"""
 		super().bind(buffer=buffer, slots=slots)
-		r = self._ridx
-		w = self._widx
-		self._r0, self._r1 = r[0], r[1]
-		(self._w_delta,
-		 self._w_abs_delta,
-		 self._w_delta_sign,
-		 self._w_cur_sign,
-		 self._w_prev_sign,
-		 self._w_sign_change,
-		 self._w_zero_cross,
-		 self._w_identical) = w
-
-		if self._z == 0.0 and self._e == 0.0:
-			self.update = self._update_fast  # type: ignore[method-assign]
-		else:
-			self.update = self._update_eps   # type: ignore[method-assign]
 
 	def update(self) -> None:
-		raise NotImplementedError
-
-	def _update_fast(self) -> None:
+		"""Compute delta/|delta| and sticky effective signs; write results to slots."""
 		vals = self._vals
-		cur = vals[self._r0]
-		pre = vals[self._r1]
+		ri_prev, ri_cur = self._ridx
+		wi_delta, wi_abs, wi_ps, wi_cs, wi_ch, wi_zx = self._widx
 
-		d = cur - pre
-		vals[self._w_delta] = d
-		vals[self._w_abs_delta] = -d if d < 0.0 else d
+		# Read inputs (floats in processing dtype domain upstream)
+		prev = float(vals[ri_prev])
+		cur  = float(vals[ri_cur])
+		eps  = self._eps
 
-		# delta_sign
-		if d > 0.0:
-			ds = 1
-		elif d < 0.0:
-			ds = -1
-		else:
-			ds = 0
-		vals[self._w_delta_sign] = ds
+		# Branch-minimal raw sign in {-1, 0, +1}
+		# Using bool->int: (prev > eps) and (prev < -eps) are 0/1
+		prev_raw = int(prev > eps) - int(prev < -eps)
+		prev_eff = prev_raw or self._last_sign
 
-		# cur_sign, prev_sign in {-1,0,+1}
-		if cur > 0.0:
-			cs = 1
-		elif cur < 0.0:
-			cs = -1
-		else:
-			cs = 0
-		if pre > 0.0:
-			ps = 1
-		elif pre < 0.0:
-			ps = -1
-		else:
-			ps = 0
-		vals[self._w_cur_sign] = cs
-		vals[self._w_prev_sign] = ps
+		cur_raw  = int(cur > eps) - int(cur < -eps)
+		# IMPORTANT: stick current to prev_eff, not to historical last_sign directly
+		cur_eff  = cur_raw or prev_eff
 
-		# Treat zero as positive *for sign-change only*:
-		# sign change iff one is negative and the other is non-negative
-		vals[self._w_sign_change] = ((cs < 0) != (ps < 0))
+		# First-order delta
+		delta = cur - prev
+		abs_delta = delta if delta >= 0.0 else -delta  # faster than abs() in tight loops
 
-		# Zero-crossing: includes transitions to/from 0 (unchanged)
-		vals[self._w_zero_cross] = (cs * ps < 0) or ((cs == 0) != (ps == 0))
+		# Sign change / zero crossing under sticky signs
+		sign_change = 1 if (prev_eff * cur_eff) < 0 else 0
+		zero_crossing = sign_change  # identical under this definition
 
-		# identical (exact)
-		vals[self._w_identical] = (d == 0.0)
+		# Write outputs
+		vals[wi_delta] = delta
+		vals[wi_abs] = abs_delta
+		vals[wi_ps] = prev_eff
+		vals[wi_cs] = cur_eff
+		vals[wi_ch] = sign_change
+		vals[wi_zx] = zero_crossing
 
-	def _update_eps(self) -> None:
-		vals = self._vals
-		cur = vals[self._r0]
-		pre = vals[self._r1]
-		z = self._z
-		e = self._e
-
-		d = cur - pre
-		vals[self._w_delta] = d
-		ad = -d if d < 0.0 else d
-		vals[self._w_abs_delta] = ad
-
-		# delta_sign (exact sign of delta; eps not applied here)
-		if d > 0.0:
-			ds = 1
-		elif d < 0.0:
-			ds = -1
-		else:
-			ds = 0
-		vals[self._w_delta_sign] = ds
-
-		# eps-aware sign(x)
-		if cur >  z:
-			cs = 1
-		elif cur < -z:
-			cs = -1
-		else:
-			cs = 0
-		if pre >  z:
-			ps = 1
-		elif pre < -z:
-			ps = -1
-		else:
-			ps = 0
-		vals[self._w_cur_sign] = cs
-		vals[self._w_prev_sign] = ps
-
-		# Zero treated as positive for sign-change only
-		vals[self._w_sign_change] = ((cs < 0) != (ps < 0))
-
-		# Zero-crossing unchanged (still includes to/from 0)
-		vals[self._w_zero_cross] = (cs * ps < 0) or ((cs == 0) != (ps == 0))
-
-		# eps-aware identical
-		vals[self._w_identical] = (ad <= e)
+		# Update sticky state for the next tick
+		self._last_sign = cur_eff

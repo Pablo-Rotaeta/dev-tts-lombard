@@ -1,169 +1,154 @@
-# `configs/` — Declarative configuration model (build-time only)
+# `processors/` — Per-sample logic (no return values)
 
-This package defines the configuration surface for Nailon components. It is used to **construct pipelines from declarative (TOML) configs distributed over MQTT**. Configs are created once at startup, validated once, and then treated as immutable during runtime. No config code runs in the hot loop.
-
-Exposed in one import:
-
-```python
-from nailon.configs import (
-  ProcessingConfig, SampleConfig, SourceConfig, BufferConfig, FeatureConfig,
-  WindowSizes, resolve_dtype_info,
-)
-````
+Processors read named inputs and write named outputs into a shared **slot bank**. Names are compiled once to indices; the hot loop uses list indexing only. Processors **do not return** values — `update()` mutates slots and returns `None`.
 
 ## Design principles
 
-* **Keyword-only construction**
-  All config classes are keyword-only. Positional arguments are not accepted. This keeps call-sites explicit and resilient to future changes.
+* **No returns**
+  Communication is via slots only. This keeps call-sites uniform and the hot loop branch-free.
 
-* **Immutable semantics**
-  Configs are frozen (or treated as such) and often use `__slots__` to keep objects compact. No mutation during processing.
+* **Compiled names**
+  `requires()` / `provides()` are declared once; the builder compiles a `SlotBank` (name→index) and topologically orders processors so all requirements are met exactly once.
 
-* **One-time validation**
-  Validation happens at construction (build-time). The processing loop contains **no** config checks. (A dedicated `ConfigError` is planned; until then, code may raise `ValueError`.)
+* **Tiny, focused processors**
+  Prefer small units (e.g., a peek prefetcher, a delta/zero-cross tracker). Internal state is allowed; keep it private and branch-free where possible.
 
-* **No runtime dependencies**
-  Configs use only the standard library. Backend specifics (e.g., NumPy dtypes) are resolved lazily via the helper `resolve_dtype_info`.
-
-* **Separation of concerns**
-  Configs declare intent. Size/compatibility checks that require knowledge of two components (e.g., “window size fits buffer size”) are performed by the **builder/coordinator** at startup, not inside the config classes.
-
-* **Microservice-friendly**
-  Matches the two-tier TOML → MQTT model: a service listens for its declarative config, builds a pipeline, and reports errors/results back over MQTT.
+* **Prefill support**
+  For derived rings, `HistoryView` provides `peek(k)` semantics over a static history so transforms can precompute downstream state without touching the hot loop.
 
 ## Public surface
 
-* `SampleConfig` — nominal tick rate and I/O dtype labels.
-* `SourceConfig` — input source selection and parameters (file/generated, etc.).
-* `BufferConfig` — ring buffer size, backend, and processing dtype.
-* `FeatureConfig` — windowed-feature parameters.
-* `ProcessingConfig` — aggregation of the above; also exposes `.resolve(...)` for dtype mapping.
-* `WindowSizes` — shared alias `Tuple[int, ...]` for window length tuples.
-* `resolve_dtype_info` — function to obtain backend-specific casting/dtype/typecode.
+```python
+from nailon.processors import Processor, SlotBank, compile_slots, HistoryView
+# and concrete processors:
+from nailon.processors.peek  import Peek
+from nailon.processors.delta import DeltaStats
+```
 
-All are re-exported via `nailon.configs`.
+## SlotBank and compiler
 
-## Quick start
+* `SlotBank.from_names(names)` builds `names`, `index`, and pre-sizes `values`.
+* `compile_slots(processors=..., seeds=...) -> (SlotBank, ordered_processors)`:
+
+  * Validates: every `requires()` has exactly one provider (seed or a single processor).
+  * Validates: each slot has **at most one** writer (conflicts raise `ConfigError("CONFIG/CONFLICT")`).
+  * Orders processors to satisfy dependencies.
+  * Returns a ready `SlotBank` and the ordered list.
+
+Seeds are names the orchestrator writes **every tick** before calling `update()` (at minimum `"current"`; many processors also benefit from `"prev"`).
+
+## Processor interface
 
 ```python
-from nailon.configs import (
-  ProcessingConfig, SampleConfig, SourceConfig, BufferConfig, FeatureConfig
+class Processor(ABC):
+	def requires(self) -> tuple[str, ...]: ...
+	def provides(self) -> tuple[str, ...]: ...
+	def slot_types(self) -> dict[str, str]: ...  # optional build-time hints
+
+	def bind(self, *, buffer: SampleBuffer, slots: SlotBank) -> None:
+		# Compiles name→index and caches: _buf, _vals, _ridx, _widx
+		...
+
+	@abstractmethod
+	def update(self) -> None:
+		# Read _vals[idx] and/or buffer; write _vals[idx]; return None
+		...
+```
+
+`bind()` is called once by the orchestrator after compiling slots and before the tight loop. `update()` must be branch-free where possible and must not allocate.
+
+## HistoryView (prefill helper)
+
+A read-only adapter over an “oldest→newest” list used during prefill passes. Semantics match `SampleBuffer.peek(k)` (`peek(0)` is newest). Out-of-bounds raises `InvariantError`. This lets a transform pre-run over upstream synthetic history and seed the next ring’s external history without touching the main loop.
+
+## Provided processors
+
+### `Peek`
+
+Precomputes buffer values at fixed offsets into slots, once per tick. Avoids repeated `peek()` calls and uses direct storage access with a power-of-two optimisation.
+
+* `requires() = ()` (buffer-only reader)
+* `provides() = ("peek_<k1>", "peek_<k2>", ...)`
+* `history_depth_hint() = max(offsets)+1` (optional builder hint)
+
+### `DeltaStats`
+
+Computes delta/abs-delta and robust sign features using a **sticky effective sign** (zeros adopt the last non-zero sign so zero plateaus don’t mask sign changes). Everything is written into slots; no returns.
+
+* reads: `"current"`, `"prev"`
+* writes: `"delta"`, `"abs_delta"`, `"prev_sign"`, `"cur_sign"`, `"sign_change"`, `"zero_crossing"`
+
+The zero-epsilon (`zero_eps`) allows treating very small magnitudes as zero in non-audio signals without destabilising sign logic.
+
+## Orchestrator responsibilities (hot-loop)
+
+1. Build `cfg → source → buffer` (and any derived rings).
+2. Do the first `hop()` so history/peek are live.
+3. Compile slots and order processors:
+   `slots, procs = compile_slots(processors=[...], seeds=("current", "prev", ...))`
+4. Seed `"current"` / `"prev"` from the buffer history.
+5. Tight loop per tick:
+
+   * Call `p.update()` in the compiled order.
+   * Emit/consume downstream values (outside the loop when possible).
+   * `buf.hop()`, then rotate seeds (`prev = current; current = buf.peek(0)`).
+
+## Power-of-two rings and peeking
+
+`Peek` detects power-of-two `buffer.size` and uses a bit-mask instead of modulo for index wrap-around. For pipelines that rely heavily on peeking, prefer sizes that are exact powers of two to minimise indexing overhead. The builder can warn when:
+
+* the ring is **larger than required** by the deepest peek; and/or
+* the size is close to the next power of two (suggest rounding up).
+
+(Those checks live in the orchestrator/builder, not in processors.)
+
+## Minimal example
+
+```python
+from nailon.configs import ProcessingConfig, SampleConfig, SourceConfig, BufferConfig
+from nailon.sources.generated import GeneratedSource
+from nailon.buffers.ring import RingBuffer
+from nailon.processors import compile_slots
+from nailon.processors.peek  import Peek
+from nailon.processors.delta import DeltaStats
+
+cfg  = ProcessingConfig(
+	sample=SampleConfig(rate=16000, input_dtype="i16", output_dtype="f64"),
+	source=SourceConfig(type="generated", signal="sine", freq=440.0, amplitude=12000, max_samples=128),
+	buffer=BufferConfig(size=8, backend="array", processing_dtype="f64"),
 )
+src  = GeneratedSource(cfg)
+buf  = RingBuffer(cfg, src)
+buf.hop()
 
-sample  = SampleConfig(rate=16000, input_dtype="i16", output_dtype="f64")
-source  = SourceConfig(type="generated", signal="sine", freq=440.0, amplitude=10000, max_samples=64000)
-buffer  = BufferConfig(size=1024, backend="array", processing_dtype="f64")
-features = FeatureConfig(window_sizes=(256, 512, 1024))  # tuple-only; empty () is allowed
+procs = [Peek((0, 1, 4)), DeltaStats(zero_eps=0.0)]
+slots, ordered = compile_slots(processors=procs, seeds=("current", "prev"))
 
-cfg = ProcessingConfig(sample=sample, source=source, buffer=buffer, features=features)
+for p in ordered:
+	p.bind(buffer=buf, slots=slots)
 
-# dtype helper (also available directly as `resolve_dtype_info`)
-cast_i16_to_proc = cfg.resolve(dtype="i16", backend=cfg.buffer.backend, key="cast")
+idx = slots.index
+vals = slots.values
+vals[idx["current"]] = buf.peek(0)
+vals[idx["prev"]]    = buf.peek(1)
+
+for _ in range(10):
+	for p in ordered:
+		p.update()
+	# consume vals[...] here (printing/logging/etc), then advance:
+	buf.hop()
+	prev = vals[idx["current"]]
+	vals[idx["current"]] = buf.peek(0)
+	vals[idx["prev"]]    = prev
+
+src.close()
 ```
-
-**Notes**
-
-* All constructors are **keyword-only**.
-* `FeatureConfig.window_sizes` is a **tuple** (not a list). Empty `()` means “no windowed features”; any processor that requires at least one window should validate that at build-time.
-* Buffer normalisation/scaling happens inside the buffer; processors see values in the **processing dtype**.
-
-## From TOML (builder hint)
-
-TOML arrays arrive in Python as lists; convert to tuples explicitly at the boundary:
-
-```python
-# Example adapter (build-time only)
-def make_feature_config_from_toml(t):
-    raw = t.get("window_sizes", [])            # list from TOML
-    return FeatureConfig(window_sizes=tuple(raw))
-```
-
-Keep this conversion outside `FeatureConfig` so the class contract is unambiguous (“tuple in, tuple stored”).
-
-## Coordination and validation (build-time)
-
-Some checks require knowledge of multiple components. Perform them once when wiring the chain:
-
-```python
-from nailon.configs import FeatureConfig, BufferConfig
-
-def validate_windows_vs_buffer(features: FeatureConfig, buffer: BufferConfig) -> None:
-    ws = features.window_sizes
-    if not ws:
-        return  # "no windowed features" is a valid configuration
-    too_large = [w for w in ws if w > buffer.size]
-    if too_large:
-        raise ValueError(f"window_sizes {too_large} exceed buffer size {buffer.size}")
-```
-
-(Planned: raise a structured `ConfigError` that can be serialised onto MQTT.)
-
-## ProcessingConfig and dtype resolution
-
-`ProcessingConfig` aggregates sub-configs and provides a single point to resolve dtype metadata:
-
-```python
-# get a NumPy dtype or a casting function, depending on `key`
-np_dtype = cfg.resolve(dtype="f64", backend="numpy", key="dtype")
-to_proc  = cfg.resolve(dtype=cfg.sample.input_dtype, backend=cfg.buffer.backend, key="cast")
-```
-
-Resolution is **lazy**; no backend imports are performed unless requested.
-
-## FeatureConfig in detail
-
-* **Type**: `window_sizes: WindowSizes` where `WindowSizes = Tuple[int, ...]`.
-* **Tuple-only**: callers must pass a tuple; lists are rejected to keep contracts explicit at build-time.
-* **Empty allowed**: `()` means “no windowed features” (the builder or processor may enforce non-empty when required).
-* **One-time validation**: values must be positive integers; order is not enforced by default (a policy we can enable later).
-
-Got it—and noted on the bars/decorations. I’ll stick to your style.
-
-Here’s a tiny, low-churn addition you can drop into the README (fits what we implemented, no fluff):
-
-## Validation and errors
-
-All configs validate **once at construction** (build-time). Typical failures raise `ValueError` for now; a structured `ConfigError` is planned and will be serialisable on MQTT.
-
-Guarantees:
-- Constructors are **keyword-only** (positional args rejected).
-- Values are checked for type/shape and basic constraints (e.g., `rate > 0`, supported dtype labels).
-- Cross-component checks (e.g., “window ≤ buffer size”) are done by the **builder**.
-
-Example (expected failure):
-
-```python
-from nailon.configs import SampleConfig
-SampleConfig(rate=0)  # ValueError: SampleConfig.rate must be a positive int
-````
-
-## Examples and tests
-
-Demos live in `nailon/demos/` and illustrate config usage:
-
-* `sample_config.py`, `source_config.py`, `configs_config.py`
-
-Lightweight tests live in `nailon/tests/` and can be run as scripts:
-
-* `test_sample_config.py`, `test_source_config.py`, `test_configs_validation.py`
-
-```
-
-## Gotchas
-
-* **Positional arguments are rejected** for all configs (keyword-only).
-* **Do not validate cross-component constraints inside configs** (e.g., “window fits buffer”) — perform those in the builder once.
-* **Timebase**: `SampleConfig.rate` expresses nominal ticks per unit (Hz for audio). If you need non-audio or non-unit fractional tick sizes, introduce a rational timebase in the buffer/pipeline (separate design note).
-
-## Changelog (recent)
-
-* Made all config classes keyword-only.
-* `FeatureConfig.window_sizes` is tuple-only; immutable; validated once at construction.
-* Added shared alias `WindowSizes` and re-exported it from `nailon.configs`.
-* Re-exported `resolve_dtype_info` from `nailon.configs` for convenience.
-* Clarified builder-time responsibilities vs runtime behaviour.
 
 ## Status
 
-These docs are a **guide**, not the canonical spec. Canonical behaviour lives in the code and tests. If anything here drifts from reality, prefer the implementation and raise an issue to realign the README.
+Stable surface:
 
+* `Processor`, `SlotBank`, `compile_slots`, `HistoryView`
+* `Peek`, `DeltaStats`
+
+As new processors are added, keep to the same contract: **no returns**, declare slots, bind once, keep the hot loop lean, and document the *why* in code comments.

@@ -1,84 +1,149 @@
 # nailon/tests/processors/test_delta.py
 """
-Tests: DeltaStats processor (fast and eps-aware variants).
+Test: DeltaStats (sticky effective sign, no returns).
+
+Covers:
+  - Slot compilation (requires/provides)
+  - Bind once, seed once, then tight loop updates
+  - Sticky effective sign across zeros (zero_eps=0.0 and >0)
+  - delta, abs_delta, prev_sign, cur_sign, sign_change, zero_crossing
+
+Style:
+  Standalone script (no framework). Run as:
+      python -m nailon.tests.processors.test_delta
+  or:
+      python nailon/tests/processors/test_delta.py
 """
 
 from __future__ import annotations
 
-from nailon.processors.delta import DeltaStats
 from nailon.processors import compile_slots
+from nailon.processors.delta import DeltaStats
 
 
-class _DummyBuf:
-	pass
+def _eff_sign_sequence(values: list[float], eps: float) -> list[int]:
+	"""
+	Reference sticky effective sign for assertions.
+
+	Rules:
+	  - sgn(x) = +1 if x > eps; -1 if x < -eps; 0 otherwise
+	  - sticky: if sgn(x) == 0, reuse last_nonzero_sign
+	  - initial last_nonzero_sign = +1 (matches processor default seeding)
+	Returns list of effective signs for each x in values.
+	"""
+	last = 1
+	out: list[int] = []
+	for x in values:
+		if x > eps:
+			s = 1
+			last = 1
+		elif x < -eps:
+			s = -1
+			last = -1
+		else:
+			s = last
+		out.append(s)
+	return out
 
 
-def _run_delta(cur: float, prev: float, *, zero_eps: float = 0.0, identical_eps: float = 0.0):
-	proc = DeltaStats(zero_eps=zero_eps, identical_eps=identical_eps)
+def test_delta_stats_plain() -> None:
+	"""
+	Plain path (zero_eps=0.0) with an integer sequence that crosses zero,
+	including a run of zeros to force sticky behaviour.
+	"""
+	# Sequence crafted so first prev > 0 (avoids dependency on internal prime).
+	seq = [1, 2, 0, 0, -1, -2, 0, 3]
+	eps = 0.0
+
+	# One processor, compiler builds SlotBank from seeds + provides.
+	proc = DeltaStats(zero_eps=eps)
 	slots, ordered = compile_slots(processors=[proc], seeds=("current", "prev"))
-	p = ordered[0]
-	p.bind(buffer=_DummyBuf(), slots=slots)
-	vals = slots.values
+
+	# Bind once. Processor doesn't read the buffer, so we can pass None.
+	for p in ordered:
+		p.bind(buffer=None, slots=slots)
+
 	idx = slots.index
-	vals[idx["current"]] = cur
-	vals[idx["prev"]] = prev
-	p.update()
-	return vals, idx
+	vals = slots.values
+
+	# Sticky effective signs for expectations
+	eff = _eff_sign_sequence(seq, eps)
+
+	# Iterate pairs (prev, cur)
+	for i in range(1, len(seq)):
+		prev = float(seq[i - 1])
+		cur = float(seq[i])
+
+		# Seed inputs for this tick
+		vals[idx["prev"]] = prev
+		vals[idx["current"]] = cur
+
+		# Update
+		for p in ordered:
+			p.update()
+
+		# Expectations
+		exp_delta = cur - prev
+		exp_abs = abs(exp_delta)
+		exp_prev_s = eff[i - 1]
+		exp_cur_s = eff[i]
+		exp_change = 1 if (exp_prev_s * exp_cur_s) < 0 else 0
+		exp_zero_x = exp_change  # by construction of sticky sign
+
+		# Assertions (exact equality for these paths)
+		assert vals[idx["delta"]] == exp_delta, f"delta mismatch at i={i}"
+		assert vals[idx["abs_delta"]] == exp_abs, f"abs_delta mismatch at i={i}"
+		assert vals[idx["prev_sign"]] == exp_prev_s, f"prev_sign mismatch at i={i}"
+		assert vals[idx["cur_sign"]] == exp_cur_s, f"cur_sign mismatch at i={i}"
+		assert vals[idx["sign_change"]] == exp_change, f"sign_change mismatch at i={i}"
+		assert vals[idx["zero_crossing"]] == exp_zero_x, f"zero_crossing mismatch at i={i}"
 
 
-def test_fast_path_exact():
-	# 0 → 0
-	vals, idx = _run_delta(0.0, 0.0)
-	assert vals[idx["delta"]] == 0.0
-	assert vals[idx["delta_sign"]] == 0
-	assert vals[idx["cur_sign"]] == 0 and vals[idx["prev_sign"]] == 0
-	assert vals[idx["zero_crossing"]] is False
-	assert vals[idx["sign_change"]] is False
-	assert vals[idx["is_identical"]] is True
+def test_delta_stats_with_epsilon() -> None:
+	"""
+	Epsilon-tolerant path: small magnitudes are treated as zero and stick to the last
+	non-zero sign. Ensures identical semantics to the plain path, but with eps>0.
+	"""
+	# Values around zero with small magnitudes that should be treated as "zero"
+	seq = [0.20, 0.05, 0.00, -0.03, -0.20, 0.01, -0.15, 0.12]
+	eps = 0.10
 
-	# -1 → +2
-	vals, idx = _run_delta(+2.0, -1.0)
-	assert vals[idx["delta"]] == 3.0 and vals[idx["delta_sign"]] == 1
-	assert vals[idx["cur_sign"]] == 1 and vals[idx["prev_sign"]] == -1
-	assert vals[idx["zero_crossing"]] is True
-	assert vals[idx["sign_change"]] is True
-	assert vals[idx["is_identical"]] is False
+	proc = DeltaStats(zero_eps=eps)
+	slots, ordered = compile_slots(processors=[proc], seeds=("current", "prev"))
 
-	# +2 → -1
-	vals, idx = _run_delta(-1.0, +2.0)
-	assert vals[idx["delta"]] == -3.0 and vals[idx["delta_sign"]] == -1
-	assert vals[idx["cur_sign"]] == -1 and vals[idx["prev_sign"]] == 1
-	assert vals[idx["zero_crossing"]] is True
-	assert vals[idx["sign_change"]] is True
+	for p in ordered:
+		p.bind(buffer=None, slots=slots)
 
-	# -2 → -3 (no crossing)
-	vals, idx = _run_delta(-3.0, -2.0)
-	assert vals[idx["zero_crossing"]] is False
-	assert vals[idx["sign_change"]] is False
+	idx = slots.index
+	vals = slots.values
+	eff = _eff_sign_sequence(seq, eps)
 
-	# Sign-change with zero treated as positive: -x → 0 and 0 → -x
-	vals, idx = _run_delta(0.0, -0.5)
-	assert vals[idx["cur_sign"]] == 0 and vals[idx["prev_sign"]] == -1
-	assert vals[idx["sign_change"]] is True  # 0 counts as positive
-	vals, idx = _run_delta(-0.5, 0.0)
-	assert vals[idx["cur_sign"]] == -1 and vals[idx["prev_sign"]] == 0
-	assert vals[idx["sign_change"]] is True  # 0 counts as positive
+	for i in range(1, len(seq)):
+		prev = float(seq[i - 1])
+		cur = float(seq[i])
 
+		vals[idx["prev"]] = prev
+		vals[idx["current"]] = cur
 
-def test_eps_path():
-	# Near-zero both sides: not a crossing; identical by epsilon
-	vals, idx = _run_delta(+0.02, -0.02, zero_eps=0.1, identical_eps=0.05)
-	assert vals[idx["cur_sign"]] == 0 and vals[idx["prev_sign"]] == 0
-	assert vals[idx["zero_crossing"]] is False and vals[idx["sign_change"]] is False
-	assert vals[idx["is_identical"]] is True
+		for p in ordered:
+			p.update()
 
-	# prev ~ 0, cur > 0: zero-crossing True, sign-change False (0 is "positive")
-	vals, idx = _run_delta(+0.2, +0.05, zero_eps=0.1, identical_eps=0.05)
-	assert vals[idx["cur_sign"]] == 1 and vals[idx["prev_sign"]] == 0
-	assert vals[idx["zero_crossing"]] is True and vals[idx["sign_change"]] is False
+		exp_delta = cur - prev
+		exp_abs = abs(exp_delta)
+		exp_prev_s = eff[i - 1]
+		exp_cur_s = eff[i]
+		exp_change = 1 if (exp_prev_s * exp_cur_s) < 0 else 0
+		exp_zero_x = exp_change
+
+		assert vals[idx["delta"]] == exp_delta, f"[eps] delta mismatch at i={i}"
+		assert vals[idx["abs_delta"]] == exp_abs, f"[eps] abs_delta mismatch at i={i}"
+		assert vals[idx["prev_sign"]] == exp_prev_s, f"[eps] prev_sign mismatch at i={i}"
+		assert vals[idx["cur_sign"]] == exp_cur_s, f"[eps] cur_sign mismatch at i={i}"
+		assert vals[idx["sign_change"]] == exp_change, f"[eps] sign_change mismatch at i={i}"
+		assert vals[idx["zero_crossing"]] == exp_zero_x, f"[eps] zero_crossing mismatch at i={i}"
 
 
 if __name__ == "__main__":
-	test_fast_path_exact()
-	test_eps_path()
-	print("OK: DeltaStats fast/eps behaviour with zero-as-positive sign-change")
+	test_delta_stats_plain()
+	test_delta_stats_with_epsilon()
+	print("OK: DeltaStats sticky-sign semantics (plain & epsilon)")

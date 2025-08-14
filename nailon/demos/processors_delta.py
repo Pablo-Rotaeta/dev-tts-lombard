@@ -1,9 +1,18 @@
-# nailon/demos/processors_delta.py
 """
-Demo: DeltaStats as the first processor in a chain.
+Demo: DeltaStats (sticky effective sign) in a simple single-stage run.
 
-We keep printing in a small helper (`emit_row`) so it's clear that in real
-systems printing/logging would live in a *downstream* consumer, not inline.
+Pattern
+-------
+1) Build cfg → source → buffer (mirror prefill).
+2) Do one hop so history/peek are live.
+3) Compile slot bank + order processors (compiler constructs SlotBank).
+4) Seed slots ("current", "prev").
+5) Tight loop: call processors in order each tick; printing is factored out
+   (demo-only — in real apps, emit to logs/MQTT outside the hot loop).
+
+Why factor printing out?
+	To emphasise that side effects (I/O, logs, MQTT) should be handled by
+	downstream consumers — the tight loop should just compute and write slots.
 """
 
 from __future__ import annotations
@@ -11,57 +20,64 @@ from __future__ import annotations
 from nailon.configs import ProcessingConfig, SampleConfig, SourceConfig, BufferConfig
 from nailon.sources.generated import GeneratedSource
 from nailon.buffers.ring import RingBuffer
-from nailon.processors.delta import DeltaStats
+
 from nailon.processors import compile_slots
+from nailon.processors.delta import DeltaStats
 
 
-def emit_row(t: int, cur: float, prev: float, vals: list, idx: dict[str, int]) -> None:
-	print(f"{t:>4}  {cur:>12.6f}  {prev:>12.6f}  "
-	      f"{vals[idx['delta']]:>12.6f}  {vals[idx['abs_delta']]:>10.6f}  "
-	      f"{vals[idx['delta_sign']]:>10d}  {vals[idx['cur_sign']]:>5d}  {vals[idx['prev_sign']]:>6d}  "
-	      f"{str(vals[idx['sign_change']]):>7}  {str(vals[idx['zero_crossing']]):>5}  {str(vals[idx['is_identical']]):>5}")
+def _emit_line(vals, idx, step: int) -> None:
+	"""Readable output kept out of the hot loop in real apps."""
+	print(
+		f"{step:02d}  cur={vals[idx['current']]:8.1f}  "
+		f"prev={vals[idx['prev']]:8.1f}  "
+		f"Δ={vals[idx['delta']]:8.1f}  |Δ|={vals[idx['abs_delta']]:8.1f}  "
+		f"sign(prev,cur)=({int(vals[idx['prev_sign']])},{int(vals[idx['cur_sign']])})  "
+		f"change={int(vals[idx['sign_change']])}  zeroX={int(vals[idx['zero_crossing']])}"
+	)
 
 
 def main() -> None:
+	# 1) Config (small buffer for readability)
 	cfg = ProcessingConfig(
-		sample=SampleConfig(rate=8000, input_dtype="i16", output_dtype="f64"),
-		source=SourceConfig(type="generated", signal="sine", freq=220.0, amplitude=4000, max_samples=96),
-		buffer=BufferConfig(size=8, backend="array", processing_dtype="f64", prefill="mirror"),
+		sample=SampleConfig(rate=16000, input_dtype="i16", output_dtype="f64"),
+		source=SourceConfig(type="generated", signal="sine", freq=440.0, amplitude=12000, max_samples=64),
+		buffer=BufferConfig(size=8, backend="array", processing_dtype="f64"),
 	)
 
 	src = GeneratedSource(cfg)
-	ring = RingBuffer(cfg, src)
+	buf = RingBuffer(cfg, src)
 
-	procs = [DeltaStats(zero_eps=0.0, identical_eps=0.0)]
+	# 2) First hop so peek()/history are available
+	buf.hop()
+
+	# 3) Compile slots + order processors (KEYWORD-ONLY call).
+	#    Seeds are provided by the orchestrator each tick; compiler builds SlotBank.
+	procs = [DeltaStats(zero_eps=0.0)]
 	slots, ordered = compile_slots(processors=procs, seeds=("current", "prev"))
-	for p in ordered:
-		p.bind(buffer=ring, slots=slots)
-
-	vals = slots.values
 	idx = slots.index
 
-	# Seed 'prev' from the synthetic newest value (no branching in loop)
-	prev = ring.snapshot()[-1]
+	# Bind processors once (compile name→index, cache buffer/values references).
+	for p in ordered:
+		p.bind(buffer=buf, slots=slots)
 
-	print("tick     current        prev          delta      abs_delta  delta_sign cur_s prev_s signchg zerox ident")
-	print("----  ------------  ------------  ------------  ----------  ---------- ----- ------ ------- ----- -----")
-	try:
-		for t in range(16):
-			ring.hop()
-			cur = ring.peek(0)
+	# 4) Seed via buffer history (done before entering the tight loop)
+	slots.values[idx["current"]] = buf.peek(0)  # newest
+	slots.values[idx["prev"]] = buf.peek(1)     # previous
 
-			vals[idx["current"]] = cur
-			vals[idx["prev"]] = prev
+	# 5) Run a few ticks (demo: print inside loop; real apps would emit elsewhere)
+	print("step  cur        prev         Δ           |Δ|     sign(p,c)  change  zeroX")
+	for step in range(14):
+		for p in ordered:
+			p.update()
+		_emit_line(slots.values, idx, step)
 
-			for p in ordered:
-				p.update()
+		buf.hop()
+		prev = slots.values[idx["current"]]
+		cur = buf.peek(0)
+		slots.values[idx["prev"]] = prev
+		slots.values[idx["current"]] = cur
 
-			emit_row(t, cur, prev, vals, idx)
-			prev = cur
-	except StopIteration:
-		print("End of stream.")
-	finally:
-		src.close()
+	src.close()
 
 
 if __name__ == "__main__":

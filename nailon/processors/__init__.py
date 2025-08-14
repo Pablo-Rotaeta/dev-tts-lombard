@@ -12,6 +12,7 @@ from .interface import Processor
 from .slots     import SlotBank, compile_slots
 from .history   import HistoryView
 from .peek      import Peek
+from .delta     import DeltaStats
 
 __all__ = [
 	"Processor",
@@ -19,4 +20,5 @@ __all__ = [
 	"compile_slots",
 	"HistoryView",
 	"Peek",
+	"DeltaStats",
 ]
