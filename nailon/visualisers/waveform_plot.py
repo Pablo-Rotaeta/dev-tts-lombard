@@ -2,10 +2,11 @@ import sys
 import numpy as np
 import pyqtgraph as pg
 from PyQt5 import QtWidgets, QtCore
+from Custom_Widgets import *
+
 from nailon.visualisers.visualisation import Ui_MainWindow
 from nailon.sources.wave import WaveSource
 from nailon.configs import ProcessingConfig, SourceConfig
-
 
 class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
     def __init__(self, window_size=2000):
