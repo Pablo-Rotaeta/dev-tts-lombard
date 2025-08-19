@@ -1,0 +1,84 @@
+{
+    "QMainWindow": [
+        {
+            "tittle": "Nailon 2",
+            "frameless": true,
+            "translucentBg": true,
+            "sizeGrip": "size_grip",
+            "navigation": [
+                {
+                    "minimize": "minimise_button",
+                    "close": "close_button",
+                    "moveWindow": "header_frame",
+                    "tittlebar": "header_frame",
+                    "restore": [
+                        {
+                            "buttonName": "expand_button"
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "QCustomQStackedWidget": [
+        {
+            "name": "stackedWidget",
+            "transitionAnimation": [
+                {
+                    "slide": [
+                        {
+                            "active": true,
+                            "duration": 1000,
+                            "direction": "horizontal",
+                            "easingCurve": "Linear"
+                        }
+                    ]
+                }
+            ],
+            "navigation": [
+                {
+                    "navigationButtons": [
+                        {
+                            "waveform_button": "waveform_chart",
+                            "statistics_button": "statistics_chart",
+                            "amplitudes_button": "amplitudes_chart"
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "QCustomSlideMenu":[
+	    {
+		    "name":"left_menu_widget",
+		    "defaultSize":[
+			    {
+				    "width":0,
+				    "height":"parent"
+			    }
+		    ],
+		    "collapsedSize":[{
+			    "width":0,
+			    "height":"parent"
+		    }
+		    ],
+		    "expandedSize":[
+			    {
+				    "width":250,
+				    "height":"parent"
+			    }
+		    ],
+		    "toggleButton":[
+			    {
+				    "buttonName":"menu_button"
+			    }
+		    ],
+		    "menuTransitionAnimation":[
+			    {
+				    "animationDuration":500,
+				    "animationEasingCurve":"Linear"
+			    }
+		    ]
+	    }
+    ]
+}
