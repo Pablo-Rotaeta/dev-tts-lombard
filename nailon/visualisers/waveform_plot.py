@@ -1,91 +1,111 @@
 import sys
 import numpy as np
 import pyqtgraph as pg
-from PyQt5 import QtWidgets, QtCore
-from Custom_Widgets import *
-
-from nailon.visualisers.visualisation import Ui_MainWindow
+from PySide6 import QtWidgets, QtCore
+from nailon.visualisers.new import MyWindow
 from nailon.sources.wave import WaveSource
 from nailon.configs import ProcessingConfig, SourceConfig
 
-class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
-    def __init__(self, window_size=2000):
+class MainWindow(MyWindow):
+    def __init__(self, window_size):
         super().__init__()
-        self.setupUi(self)
-        
         self.window_size = window_size
         self.samples = np.zeros(self.window_size, dtype=np.float32)
-        self.current_sample_index = 0  # Track current position in the audio file
-        self.source_wave = None
-        
+        self.current_sample_index = 0
+
         # ── Configure WaveSource ──────────────
         cfg = ProcessingConfig(
-            source=SourceConfig(
-                input_filename="nailon/assets/test-signal.wav"
-            )
+            source=SourceConfig(input_filename="nailon/assets/test-signal.wav")
         )
         self.source_wave = WaveSource(cfg)
-        
+
         # ── Pre-fill the sliding window with initial samples ──
         initial_samples = []
         for _ in range(self.window_size):
             try:
-                initial_samples.append(self.source_wave.pull())
+                sample = float(self.source_wave.pull())
+                initial_samples.append(sample)
                 self.current_sample_index += 1
             except StopIteration:
                 break
-        
-        # Pad with zeros only if the file is shorter than window
-        self.samples[-len(initial_samples):] = initial_samples
-        
-        # ── Add plot ─────────────────────────
+
+        # Fill samples array and create x-values
+        initial_len = len(initial_samples)
+        if initial_len > 0:
+            self.samples[-initial_len:] = initial_samples
+            # x-values for the sliding window: negative indices for older samples
+            self.x_values = np.arange(-self.window_size + initial_len, initial_len, dtype=np.float32)
+        else:
+            self.x_values = np.arange(self.window_size, dtype=np.float32)
+
+        # ── Ensure we're on the correct StackedWidget page ──
+        if hasattr(self.ui, 'stackedWidget'):
+            self.ui.stackedWidget.setCurrentIndex(0)
+
+        # ── Add pyqtgraph plot widget ──
+        for i in reversed(range(self.ui.gridLayout.count())):
+            child = self.ui.gridLayout.takeAt(i)
+            if child.widget():
+                child.widget().deleteLater()
+
         self.waveform_plot = pg.PlotWidget()
-        self.gridLayout.addWidget(self.waveform_plot, 0, 0)
-        
-        # Create initial x-axis values
-        self.x_values = np.arange(
-            max(0, self.current_sample_index - self.window_size), 
-            self.current_sample_index
+        self.waveform_plot.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding,
+            QtWidgets.QSizePolicy.Policy.Expanding
         )
-        
-        self.plot_curve = self.waveform_plot.plot(self.x_values, self.samples, pen="y")
-        
-        # Set axis labels
+        self.ui.gridLayout.addWidget(self.waveform_plot, 0, 0)
+
+        # ── Configure plot ──
+        self.waveform_plot.setBackground('w')
+        self.waveform_plot.showGrid(x=True, y=True, alpha=0.3)
         self.waveform_plot.setLabel('left', 'Amplitude')
         self.waveform_plot.setLabel('bottom', 'Sample Number')
-        
-        # ── Timer for incremental update ────
+
+        # Safe Y-range
+        data_min = float(np.min(self.samples))
+        data_max = float(np.max(self.samples))
+        y_range = max(abs(data_min), abs(data_max))
+        safe_range = max(y_range * 1.2, 1e-3)
+        self.waveform_plot.setYRange(-safe_range, safe_range, padding=0)
+
+        # ── Create initial plot ──
+        self.plot_curve = self.waveform_plot.plot(
+            self.x_values,
+            self.samples,
+            pen=pg.mkPen(color='red', width=2)
+        )
+
+        # ── Timer for incremental updates ──
         self.timer = QtCore.QTimer()
         self.timer.timeout.connect(self.update_plot)
-        self.timer.start(10)  # update every 10 ms
-    
+        self.timer.start(50)  # 50ms updates
+
     def update_plot(self):
         try:
-            sample = self.source_wave.pull()
+            sample = float(self.source_wave.pull())
         except StopIteration:
-            self.source_wave.close()
+            if self.source_wave:
+                self.source_wave.close()
             self.timer.stop()
             print("Finished reading file.")
             return
-        
+
         # Shift left and append new sample
         self.samples[:-1] = self.samples[1:]
         self.samples[-1] = sample
-        
-        # Update current position
+
+        # Update current sample index
         self.current_sample_index += 1
-        
-        # Update x-axis values to show the sliding window
-        self.x_values = np.arange(
-            self.current_sample_index - self.window_size, 
-            self.current_sample_index
-        )
-        
-        # Update plot with both x and y data
+
+        # Update plot (x_values remain fixed for sliding window)
         self.plot_curve.setData(self.x_values, self.samples)
+
+        # Optional debug
+        if self.current_sample_index % 1000 == 0:
+            print(f"Sample {self.current_sample_index}, range: [{np.min(self.samples):.4f}, {np.max(self.samples):.4f}]")
 
 if __name__ == "__main__":
     app = QtWidgets.QApplication(sys.argv)
     window = MainWindow(window_size=800)
     window.show()
-    sys.exit(app.exec_())
+    sys.exit(app.exec())
