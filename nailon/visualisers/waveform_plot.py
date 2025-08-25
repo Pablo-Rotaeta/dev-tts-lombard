@@ -2,7 +2,7 @@ import sys
 import numpy as np
 import pyqtgraph as pg
 from PySide6 import QtWidgets, QtCore
-from nailon.visualisers.new import MyWindow
+from nailon.visualisers.run_vis import MyWindow
 from nailon.sources.wave import WaveSource
 from nailon.configs import ProcessingConfig, SourceConfig
 
@@ -17,10 +17,13 @@ class MainWindow(MyWindow):
         cfg = ProcessingConfig(
             source=SourceConfig(input_filename="nailon/assets/test-signal.wav")
         )
+
         self.source_wave = WaveSource(cfg)
 
         # ── Pre-fill the sliding window with initial samples ──
         initial_samples = []
+        print(f"Pre-filling window with {self.window_size} samples...")
+
         for _ in range(self.window_size):
             try:
                 sample = float(self.source_wave.pull())
@@ -28,6 +31,8 @@ class MainWindow(MyWindow):
                 self.current_sample_index += 1
             except StopIteration:
                 break
+        
+        #print(f"Total initial samples collected: {len(initial_samples)}")
 
         # Fill samples array and create x-values
         initial_len = len(initial_samples)
@@ -37,14 +42,13 @@ class MainWindow(MyWindow):
             self.x_values = np.arange(-self.window_size + initial_len, initial_len, dtype=np.float32)
         else:
             self.x_values = np.arange(self.window_size, dtype=np.float32)
+        
+        self.stackedWidget.setCurrentIndex(0)
 
-        # ── Ensure we're on the correct StackedWidget page ──
-        if hasattr(self.ui, 'stackedWidget'):
-            self.ui.stackedWidget.setCurrentIndex(0)
 
         # ── Add pyqtgraph plot widget ──
-        for i in reversed(range(self.ui.gridLayout.count())):
-            child = self.ui.gridLayout.takeAt(i)
+        for i in reversed(range(self.gridLayout.count())):
+            child = self.gridLayout.takeAt(i)
             if child.widget():
                 child.widget().deleteLater()
 
@@ -53,7 +57,7 @@ class MainWindow(MyWindow):
             QtWidgets.QSizePolicy.Policy.Expanding,
             QtWidgets.QSizePolicy.Policy.Expanding
         )
-        self.ui.gridLayout.addWidget(self.waveform_plot, 0, 0)
+        self.gridLayout.addWidget(self.waveform_plot, 0, 0)
 
         # ── Configure plot ──
         self.waveform_plot.setBackground('w')
@@ -62,10 +66,20 @@ class MainWindow(MyWindow):
         self.waveform_plot.setLabel('bottom', 'Sample Number')
 
         # Safe Y-range
-        data_min = float(np.min(self.samples))
-        data_max = float(np.max(self.samples))
+        # Safe Y-range based on actual data
+        if len(initial_samples) > 0:
+            data_min = float(np.min(initial_samples))
+            data_max = float(np.max(initial_samples))
+            print(f"Initial data range: [{data_min:.1f}, {data_max:.1f}]")
+        else:
+            data_min = -1.0
+            data_max = 1.0
+            print("No initial samples, using default range")
+            
         y_range = max(abs(data_min), abs(data_max))
         safe_range = max(y_range * 1.2, 1e-3)
+        print(f"Setting Y-range to: [{-safe_range:.1f}, {safe_range:.1f}]")
+        
         self.waveform_plot.setYRange(-safe_range, safe_range, padding=0)
 
         # ── Create initial plot ──
@@ -83,6 +97,7 @@ class MainWindow(MyWindow):
     def update_plot(self):
         try:
             sample = float(self.source_wave.pull())
+            print(f"Got sample: {sample} (type: {type(sample)})")
         except StopIteration:
             if self.source_wave:
                 self.source_wave.close()
