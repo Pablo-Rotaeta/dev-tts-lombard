@@ -1,4 +1,3 @@
-# statistics_plot.py
 import sys
 import numpy as np
 import pyqtgraph as pg
@@ -13,7 +12,7 @@ from nailon.visualisers.run_vis import MyWindow
 
 
 class StatisticsPlot(QtWidgets.QWidget):
-    def __init__(self, stats_history_size=10, parent=None):
+    def __init__(self, stats_history_size=200, parent=None):  # Increased history
         super().__init__(parent)
 
         self.stats_history_size = stats_history_size
@@ -55,6 +54,9 @@ class StatisticsPlot(QtWidgets.QWidget):
         self.timer.timeout.connect(self.update_plot)
         self.timer.start(10)
 
+        # Debug info
+        self.debug_counter = 0
+
     def _initialize_buffer(self):
         """Initialize the ring buffer and processors"""
         for _ in range(self.window_for_stats):
@@ -79,36 +81,81 @@ class StatisticsPlot(QtWidgets.QWidget):
             processor.update()
 
     def _create_plots(self):
-        """Create stacked plots with inline labels"""
-        plot_configs = [
-            ('global_stats_plot', 'Global Stats', ['global_mean', 'global_std'], ['r', 'orange']),
-            ('window_stats_plot', 'Window Stats', ['window_mean', 'window_std'], ['g', 'm']),
-            ('ema_stats_plot', 'EMA Stats', ['ema_mean', 'ema_std'], ['b', 'c'])
-        ]
+        """Create separate plots for means and standard deviations"""
+        
+        # Plot 1: All Means
+        self.means_plot = pg.PlotWidget()
+        self.means_plot.setLabel('left', 'Mean Values')
+        self.means_plot.setLabel('bottom', 'Sample Index')
+        self.means_plot.setTitle('Statistical Means Over Time')
+        self.means_legend = self.means_plot.addLegend(offset=(10, 10))  # Force position
+        self.layout.addWidget(self.means_plot, 0, 0)
 
-        self.plots = {}
+        # Plot 2: All Standard Deviations  
+        self.stds_plot = pg.PlotWidget()
+        self.stds_plot.setLabel('left', 'Standard Deviation')
+        self.stds_plot.setLabel('bottom', 'Sample Index')
+        self.stds_plot.setTitle('Standard Deviations Over Time')
+        self.stds_legend = self.stds_plot.addLegend(offset=(10, 10))  # Force position
+        self.layout.addWidget(self.stds_plot, 1, 0)
+
+
+
+        # Initialize curves
         self.curves = {}
-        self.text_labels = {}
+        
+        # Mean curves - use very distinct colors and add one by one
+        x_values = np.arange(self.stats_history_size)
+        
+        # Add Global Mean (Red)
+        pen1 = pg.mkPen('red', width=3)
+        curve1 = self.means_plot.plot(x_values, self.stats_history['global_mean'], pen=pen1)
+        self.curves['global_mean_curve'] = curve1
+        self.means_legend.addItem(curve1, 'Global Mean')
+        
+        # Add Window Mean (Green) 
+        pen2 = pg.mkPen('green', width=3)
+        curve2 = self.means_plot.plot(x_values, self.stats_history['window_mean'], pen=pen2)
+        self.curves['window_mean_curve'] = curve2
+        self.means_legend.addItem(curve2, 'Window Mean (8)')
+        
+        # Add EMA Mean (Yellow - more visible than blue)
+        pen3 = pg.mkPen('yellow', width=3)
+        curve3 = self.means_plot.plot(x_values, self.stats_history['ema_mean'], pen=pen3)
+        self.curves['ema_mean_curve'] = curve3
+        self.means_legend.addItem(curve3, 'EMA Mean (8)')
 
-        for i, (plot_name, title, stat_keys, colors) in enumerate(plot_configs):
-            plot = pg.PlotWidget()
-            plot.setLabel('left', title)
-            plot.setLabel('bottom', 'Time (samples)')
-            self.layout.addWidget(plot, i, 0)
-            self.plots[plot_name] = plot
+        # Std curves - use very distinct colors  
+        # Add Global Std (Orange)
+        pen4 = pg.mkPen('orange', width=3)
+        curve4 = self.stds_plot.plot(x_values, self.stats_history['global_std'], pen=pen4)
+        self.curves['global_std_curve'] = curve4
+        self.stds_legend.addItem(curve4, 'Global Std')
+        
+        # Add Window Std (Magenta)
+        pen5 = pg.mkPen('magenta', width=3)
+        curve5 = self.stds_plot.plot(x_values, self.stats_history['window_std'], pen=pen5)
+        self.curves['window_std_curve'] = curve5
+        self.stds_legend.addItem(curve5, 'Window Std (8)')
+        
+        # Add EMA Std (White - most visible)
+        pen6 = pg.mkPen('white', width=3)
+        curve6 = self.stds_plot.plot(x_values, self.stats_history['ema_std'], pen=pen6)
+        self.curves['ema_std_curve'] = curve6
+        self.stds_legend.addItem(curve6, 'EMA Std (8)')
 
-            x_values = np.arange(self.stats_history_size)
-            for stat_key, color in zip(stat_keys, colors):
-                curve_name = f"{stat_key}_curve"
-                label_text = "Mean" if "mean" in stat_key else "Std"
+        # Audio signal buffer and curve (for value tracking only)
+        self.audio_history = np.zeros(self.stats_history_size, dtype=np.float32)
 
-                curve = plot.plot(x_values, self.stats_history[stat_key], pen=color)
-                self.curves[curve_name] = curve
+        # Add value labels
+        self._create_value_labels()
 
-                text_item = pg.TextItem(label_text, anchor=(0, 1), color=color)
-                text_item.setPos(x_values[-1], self.stats_history[stat_key][-1])
-                plot.addItem(text_item)
-                self.text_labels[curve_name] = text_item
+    def _create_value_labels(self):
+        """Create text labels showing current values"""
+        self.value_label = QtWidgets.QLabel()
+        self.value_label.setStyleSheet("font-family: monospace; font-size: 10pt; background-color: black; color: white; padding: 5px;")
+        self.layout.addWidget(self.value_label, 0, 1, 2, 1)  # Span both rows
+        self.value_label.setMaximumWidth(250)
 
     def _get_stats_from_slots(self):
         sb_values = self.slot_bank.values
@@ -137,7 +184,33 @@ class StatisticsPlot(QtWidgets.QWidget):
             data = {}
             for key, history in self.stats_history.items():
                 data[key] = np.concatenate([history[start_idx:], history[:start_idx]]) if start_idx else history.copy()
-            return indices, data
+            
+            # Also handle audio history
+            audio_data = np.concatenate([self.audio_history[start_idx:], self.audio_history[:start_idx]]) if start_idx else self.audio_history.copy()
+            
+            return indices, data, audio_data
+
+    def _update_value_display(self, current_stats, current_sample):
+        """Update the numerical value display"""
+        text = f"""CURRENT VALUES (Sample {self.current_sample_index})
+
+Audio Sample: {current_sample:8.2f}
+
+MEANS:
+Global:  {current_stats['global_mean']:8.2f}
+Window:  {current_stats['window_mean']:8.2f}  
+EMA:     {current_stats['ema_mean']:8.2f}
+
+STANDARD DEVIATIONS:
+Global:  {current_stats['global_std']:8.2f}
+Window:  {current_stats['window_std']:8.2f}
+EMA:     {current_stats['ema_std']:8.2f}
+
+ANALYSIS:
+Mean Range: {max(current_stats['global_mean'], current_stats['window_mean'], current_stats['ema_mean']) - min(current_stats['global_mean'], current_stats['window_mean'], current_stats['ema_mean']):8.2f}
+Std Range:  {max(current_stats['global_std'], current_stats['window_std'], current_stats['ema_std']) - min(current_stats['global_std'], current_stats['window_std'], current_stats['ema_std']):8.2f}
+"""
+        self.value_label.setText(text)
 
     def update_plot(self):
         try:
@@ -156,18 +229,45 @@ class StatisticsPlot(QtWidgets.QWidget):
 
         self.current_sample_index += 1
         current_stats = self._get_stats_from_slots()
+        
+        # Store statistics
         for key, value in current_stats.items():
             self.stats_history[key][self.stats_index] = value
-
+        
+        # Store audio sample
+        self.audio_history[self.stats_index] = current_sample
+        
         self.stats_index = (self.stats_index + 1) % self.stats_history_size
 
-        indices, plot_data = self._prepare_plot_data()
-        for stat_key, data in plot_data.items():
+        # Update plots
+        if self.current_sample_index < self.stats_history_size:
+            indices = np.arange(self.current_sample_index)
+            plot_data = {k: v[:self.current_sample_index] for k, v in self.stats_history.items()}
+            audio_data = self.audio_history[:self.current_sample_index]
+        else:
+            indices = np.arange(self.current_sample_index - self.stats_history_size, self.current_sample_index)
+            start_idx = self.stats_index
+            plot_data = {}
+            for key, history in self.stats_history.items():
+                plot_data[key] = np.concatenate([history[start_idx:], history[:start_idx]]) if start_idx else history.copy()
+            audio_data = np.concatenate([self.audio_history[start_idx:], self.audio_history[:start_idx]]) if start_idx else self.audio_history.copy()
+
+        # Update curves
+        for stat_key in ['global_mean', 'window_mean', 'ema_mean', 'global_std', 'window_std', 'ema_std']:
             curve_name = f"{stat_key}_curve"
-            if curve_name in self.curves:
-                self.curves[curve_name].setData(indices, data)
-                if len(indices):
-                    self.text_labels[curve_name].setPos(indices[-1], data[-1])
+            if curve_name in self.curves and len(indices):
+                self.curves[curve_name].setData(indices, plot_data[stat_key])
+
+        # Update value display every 10 samples to reduce overhead
+        if self.current_sample_index % 10 == 0:
+            self._update_value_display(current_stats, current_sample)
+
+        # Debug print occasionally
+        self.debug_counter += 1
+        if self.debug_counter % 200 == 0:
+            print(f"Sample {self.current_sample_index}: Audio={current_sample:.2f}, "
+                  f"Global mean={current_stats['global_mean']:.2f}, "
+                  f"Global std={current_stats['global_std']:.2f}")
 
 
 if __name__ == "__main__":
@@ -177,12 +277,8 @@ if __name__ == "__main__":
     # Add StatisticsPlot to the second page of the stackedWidget
     page2 = window.stackedWidget.widget(1)  # page index 1 = second page
     layout = page2.layout()
-    #if layout is None:
-    #    from PySide6.QtWidgets import QVBoxLayout
-    #    layout = QVBoxLayout(page2)
-    #    page2.setLayout(layout)
 
-    stats_widget = StatisticsPlot(stats_history_size=10)
+    stats_widget = StatisticsPlot(stats_history_size=200)  # Show more history
     layout.addWidget(stats_widget)
 
     window.show()
