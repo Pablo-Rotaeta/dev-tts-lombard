@@ -1,12 +1,23 @@
 # Runs the full stats, needs to be changed-
 import sys
 from PySide6 import QtWidgets
+from PySide6.QtGui import QFontDatabase, QFont
 from nailon.visualisers.run_vis import MyWindow
 from nailon.visualisers.waveform_plot import WaveformPlot
 from nailon.visualisers.stats_plot import StatisticsPlot
+from nailon.visualisers.style import resources_rc
+#nailon/visualisers/style/resources_rc.py
+
 
 def main():
     app = QtWidgets.QApplication(sys.argv)
+    
+    font_id = QFontDatabase.addApplicationFont("nailon/visualisers/style/font/Figtree-VariableFont_wght.ttf")
+    if font_id == -1:
+        print("Failed to load font!")
+    else:
+        font_family = QFontDatabase.applicationFontFamilies(font_id)[0]
+        app.setFont(QFont(font_family, 10))
 
     # Create main window (with stackedWidget)
     window = MyWindow()
@@ -22,7 +33,7 @@ def main():
     page1 = window.stackedWidget.widget(1)
     if page1.layout() is None:
         page1.setLayout(QtWidgets.QVBoxLayout())
-    stats_widget = StatisticsPlot(stats_history_size=10, parent=page1)
+    stats_widget = StatisticsPlot(stats_history_size=200, parent=page1)
     page1.layout().addWidget(stats_widget)
 
     # Page 2: placeholder or amplitudes

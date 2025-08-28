@@ -1,0 +1,6 @@
+<RCC>
+  <qresource prefix="font">
+    <file>font/Figtree-VariableFont_wght.ttf</file>
+    <file>font/Figtree-Italic-VariableFont_wght.ttf</file>
+  </qresource>
+</RCC>
