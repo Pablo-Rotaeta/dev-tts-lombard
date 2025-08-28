@@ -7,17 +7,26 @@ from nailon.visualisers.waveform_plot import WaveformPlot
 from nailon.visualisers.stats_plot import StatisticsPlot
 from nailon.visualisers.style import resources_rc
 #nailon/visualisers/style/resources_rc.py
+import os
+from PySide6.QtGui import QFontDatabase, QFont
 
 
 def main():
     app = QtWidgets.QApplication(sys.argv)
     
-    font_id = QFontDatabase.addApplicationFont("nailon/visualisers/style/font/Figtree-VariableFont_wght.ttf")
+
+    # Absolute path to the font file
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    font_path = os.path.join(script_dir, "style/font/Figtree-VariableFont_wght.ttf")
+
+    font_id = QFontDatabase.addApplicationFont(font_path)
     if font_id == -1:
-        print("Failed to load font!")
+        print(f"Failed to load font at {font_path}")
+        app.setFont(QFont("Courier New", 10))  # fallback font
     else:
         font_family = QFontDatabase.applicationFontFamilies(font_id)[0]
         app.setFont(QFont(font_family, 10))
+
 
     # Create main window (with stackedWidget)
     window = MyWindow()
