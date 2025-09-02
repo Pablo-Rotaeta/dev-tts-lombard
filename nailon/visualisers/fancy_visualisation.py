@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 ################################################################################
-## Form generated from reading UI file 'visualisationPFYhzq.ui'
+## Form generated from reading UI file 'fancy_visualisationjOUWkN.ui'
 ##
 ## Created by: Qt User Interface Compiler version 6.9.0
 ##
@@ -18,9 +18,6 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
 from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QMainWindow, QPushButton, QSizePolicy,
     QStackedWidget, QVBoxLayout, QWidget)
-
-from Custom_Widgets.Widgets import QCustomSlideMenu
-import resources_rc
 
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
@@ -119,7 +116,7 @@ class Ui_MainWindow(object):
         self.centralwidget.setObjectName(u"centralwidget")
         self.horizontalLayout = QHBoxLayout(self.centralwidget)
         self.horizontalLayout.setObjectName(u"horizontalLayout")
-        self.left_menu_widget = QCustomSlideMenu(self.centralwidget)
+        self.left_menu_widget = QWidget(self.centralwidget)
         self.left_menu_widget.setObjectName(u"left_menu_widget")
         self.verticalLayout = QVBoxLayout(self.left_menu_widget)
         self.verticalLayout.setObjectName(u"verticalLayout")

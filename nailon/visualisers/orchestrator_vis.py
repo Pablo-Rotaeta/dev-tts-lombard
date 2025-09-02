@@ -6,10 +6,10 @@ from nailon.visualisers.run_vis import MyWindow
 from nailon.visualisers.waveform_plot import WaveformPlot
 from nailon.visualisers.stats_plot import StatisticsPlot
 from nailon.visualisers.style import resources_rc
+from nailon.visualisers.equalizer_bar import EqualizerBar
 #nailon/visualisers/style/resources_rc.py
 import os
 from PySide6.QtGui import QFontDatabase, QFont
-
 
 def main():
     app = QtWidgets.QApplication(sys.argv)
@@ -26,8 +26,7 @@ def main():
     else:
         font_family = QFontDatabase.applicationFontFamilies(font_id)[0]
         app.setFont(QFont(font_family, 10))
-
-
+    
     # Create main window (with stackedWidget)
     window = MyWindow()
 
@@ -49,6 +48,8 @@ def main():
     page2 = window.stackedWidget.widget(2)
     if page2.layout() is None:
         page2.setLayout(QtWidgets.QVBoxLayout())
+    amplitudes = EqualizerBar(1,['#0C0786', '#40039C', '#CA4678', '#E06461'])
+    page2.layout().addWidget(amplitudes)
         # Add widgets for amplitudes page here 
 
     window.show()
