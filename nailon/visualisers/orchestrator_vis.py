@@ -48,7 +48,7 @@ def main():
     page2 = window.stackedWidget.widget(2)
     if page2.layout() is None:
         page2.setLayout(QtWidgets.QVBoxLayout())
-    amplitudes = EqualizerBar(1,['#0C0786', '#40039C', '#CA4678', '#E06461'])
+    amplitudes = EqualizerBar(1,['#008000', '#008000', '#FFFF00', '#FF0000'])
     page2.layout().addWidget(amplitudes)
         # Add widgets for amplitudes page here 
 
