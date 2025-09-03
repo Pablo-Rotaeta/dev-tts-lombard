@@ -12,8 +12,8 @@ class EqualizerBar(QtWidgets.QWidget):
         super().__init__(*args, **kwargs)
 
         self.setSizePolicy(
-            QtWidgets.QSizePolicy.MinimumExpanding,
-            QtWidgets.QSizePolicy.MinimumExpanding
+            QtWidgets.QSizePolicy.Expanding,
+            QtWidgets.QSizePolicy.Expanding
         )
 
         if isinstance(steps, list):
@@ -42,7 +42,7 @@ class EqualizerBar(QtWidgets.QWidget):
         self._decay = 10
 
         # Ranges
-        self._vmin = -10000
+        self._vmin = 0
         self._vmax = 10000
 
         # Current values are stored in a list.
@@ -169,6 +169,8 @@ class EqualizerBar(QtWidgets.QWidget):
         if self.source_wave:
             try:
                 sample = float(self.source_wave.pull())
+                if sample < 0.0:
+                    sample = sample * -1
                 # print(sample)  
                 # Update the values - setValues expects a list
                 self.setValues([sample])
