@@ -1,6 +1,9 @@
 from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtCore import Qt
 from PySide6.QtCore import Signal
+from nailon.sources.wave import WaveSource
+from nailon.configs import ProcessingConfig, SourceConfig
+
 
 
 class EqualizerBar(QtWidgets.QWidget):
@@ -44,6 +47,20 @@ class EqualizerBar(QtWidgets.QWidget):
 
         # Current values are stored in a list.
         self._values = [0.0] * bars
+
+        self._audio_timer = QtCore.QTimer()
+        self._audio_timer.setInterval(100)
+
+        # Configure WaveSource
+        cfg = ProcessingConfig(
+            source=SourceConfig(input_filename="nailon/assets/test-signal.wav")
+        )
+        self.source_wave = WaveSource(cfg)
+
+       
+               
+        self._audio_timer.timeout.connect(self.update_values)
+        self._audio_timer.start()
 
 
     def paintEvent(self, e):
@@ -113,7 +130,7 @@ class EqualizerBar(QtWidgets.QWidget):
         self.update()  # Redraw new position.
 
     def setValues(self, v):
-        print(v)
+        #print(v)
         self._values = v
         self.update()
 
@@ -147,4 +164,23 @@ class EqualizerBar(QtWidgets.QWidget):
     def setBackgroundColor(self, color):
         self._background_color = QtGui.QColor(color)
         self.update()
+    
+    def update_values(self):
+        if self.source_wave:
+            try:
+                sample = float(self.source_wave.pull())
+                # print(sample)  
+                # Update the values - setValues expects a list
+                self.setValues([sample])
+            except Exception as e:
+                print(f"Error updating values: {e}")
+
+    def stopAudio(self):
+        if self._audio_timer:
+            self._audio_timer.stop()
+
+    def startAudio(self):
+        if self._audio_timer:
+            self._audio_timer.start()
+
 
