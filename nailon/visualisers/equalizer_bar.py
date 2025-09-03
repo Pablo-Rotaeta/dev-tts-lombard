@@ -69,7 +69,7 @@ class EqualizerBar(QtWidgets.QWidget):
         brush = QtGui.QBrush()
         brush.setColor(self._background_color)
         brush.setStyle(Qt.SolidPattern)
-        rect = QtCore.QRect(0, 0, painter.device().width(), painter.device().height())
+        rect = QtCore.QRect(0, 0, self.width(), self.height())
         painter.fillRect(rect, brush)
 
         # Define our canvas.
@@ -104,7 +104,7 @@ class EqualizerBar(QtWidgets.QWidget):
         painter.end()
 
     def sizeHint(self):
-        return QtCore.QSize(20, 120)
+        return QtCore.QSize(800, 600)
 
     def _trigger_refresh(self):
         self.update()
